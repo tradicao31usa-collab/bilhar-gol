@@ -1032,9 +1032,9 @@
       }
 
       // ============================================================
-      // INTELIGÊNCIA ARTIFICIAL (AMARELO)
+      // INTELIGÊNCIA ARTIFICIAL (AMARELO) COM SIMULAÇÃO LOOKAHEAD
       // ============================================================
-      function isPathClear(fromX, fromY, toX, toY, ignoreA = null, ignoreB = null, margin = 3) {
+      function isPathClear(fromX, fromY, toX, toY, ignoreA = null, ignoreB = null, margin = 3, ballList = balls) {
         const dx = toX - fromX;
         const dy = toY - fromY;
         const dist = Math.hypot(dx, dy);
@@ -1052,8 +1052,8 @@
           }
         }
 
-        for (const other of balls) {
-          if (other === ignoreA || other === ignoreB || other.inPocket || other.sinking) continue;
+        for (const other of ballList) {
+          if (other === ignoreA || other === ignoreB || other.inPocket || other.sinking || other.pocketed) continue;
           const vx = other.x - fromX;
           const vy = other.y - fromY;
           const proj = vx * dirX + vy * dirY;
@@ -1066,6 +1066,255 @@
         return true;
       }
 
+      function simulateAIShot(shotBallId, angle, speed, aiColor, simSubsteps = 3, maxFrames = 145) {
+        const oppColor = aiColor === 'yellow' ? 'red' : 'yellow';
+        const targetPocket = aiColor === 'yellow' ? POCKET_BOTTOM : POCKET_TOP;
+        const oppPocket = aiColor === 'yellow' ? POCKET_TOP : POCKET_BOTTOM;
+
+        const simBalls = [];
+        let shotSimBall = null;
+        for (const b of balls) {
+          if (b.inPocket || b.sinking) continue;
+          const sb = {
+            id: b.id,
+            color: b.color,
+            r: b.r,
+            x: b.x,
+            y: b.y,
+            origX: b.x,
+            origY: b.y,
+            vx: 0,
+            vy: 0,
+            pocketed: null,
+            moved: false
+          };
+          if (b.id === shotBallId) {
+            sb.vx = Math.cos(angle) * speed;
+            sb.vy = Math.sin(angle) * speed;
+            shotSimBall = sb;
+          }
+          simBalls.push(sb);
+        }
+
+        if (!shotSimBall) return null;
+
+        const dt = 1 / 60;
+        const subDt = dt / simSubsteps;
+        const dragFactor = Math.exp(-FRICTION_PER_SECOND * subDt);
+        const stopThresholdSq = simSubsteps >= 8 ? (MIN_SPEED_STOP * MIN_SPEED_STOP) : (14 * 14);
+        const minX = PLAY_X;
+        const maxX = PLAY_X + PLAY_W;
+        const minY = PLAY_Y;
+        const maxY = PLAY_Y + PLAY_H;
+        const pocketCapture = POCKET_RADIUS - 2;
+
+        let scoredOwn = 0;
+        let scoredOwnShotBall = false;
+        let foulOwnPocket = 0;
+        let scoredOpp = 0;
+        let oppFoul = 0;
+        let wallBounces = 0;
+        let bumperBounces = 0;
+        let minDistToTarget = Math.hypot(shotSimBall.x - targetPocket.x, shotSimBall.y - targetPocket.y);
+
+        const nBalls = simBalls.length;
+        const nBumpers = bumpers.length;
+
+        for (let frame = 0; frame < maxFrames; frame++) {
+          for (let s = 0; s < simSubsteps; s++) {
+            for (let i = 0; i < nBalls; i++) {
+              const b = simBalls[i];
+              if (b.pocketed) continue;
+              if (b.vx === 0 && b.vy === 0) continue;
+
+              b.x += b.vx * subDt;
+              b.y += b.vy * subDt;
+              b.vx *= dragFactor;
+              b.vy *= dragFactor;
+
+              if (b.x - b.r < minX) {
+                b.x = minX + b.r;
+                b.vx = Math.abs(b.vx) * WALL_RESTITUTION;
+                if (b === shotSimBall) wallBounces++;
+              } else if (b.x + b.r > maxX) {
+                b.x = maxX - b.r;
+                b.vx = -Math.abs(b.vx) * WALL_RESTITUTION;
+                if (b === shotSimBall) wallBounces++;
+              }
+
+              if (b.y - b.r < minY) {
+                b.y = minY + b.r;
+                b.vy = Math.abs(b.vy) * WALL_RESTITUTION;
+                if (b === shotSimBall) wallBounces++;
+              } else if (b.y + b.r > maxY) {
+                b.y = maxY - b.r;
+                b.vy = -Math.abs(b.vy) * WALL_RESTITUTION;
+                if (b === shotSimBall) wallBounces++;
+              }
+
+              const dTop = Math.hypot(b.x - POCKET_TOP.x, b.y - POCKET_TOP.y);
+              if (dTop < pocketCapture) {
+                b.vx = 0;
+                b.vy = 0;
+                b.pocketed = POCKET_TOP;
+                if (b.color === aiColor) {
+                  if (POCKET_TOP === targetPocket) {
+                    scoredOwn++;
+                    if (b === shotSimBall) scoredOwnShotBall = true;
+                  } else {
+                    foulOwnPocket++;
+                  }
+                } else {
+                  if (POCKET_TOP === oppPocket) scoredOpp++;
+                  else oppFoul++;
+                }
+                continue;
+              }
+
+              const dBot = Math.hypot(b.x - POCKET_BOTTOM.x, b.y - POCKET_BOTTOM.y);
+              if (dBot < pocketCapture) {
+                b.vx = 0;
+                b.vy = 0;
+                b.pocketed = POCKET_BOTTOM;
+                if (b.color === aiColor) {
+                  if (POCKET_BOTTOM === targetPocket) {
+                    scoredOwn++;
+                    if (b === shotSimBall) scoredOwnShotBall = true;
+                  } else {
+                    foulOwnPocket++;
+                  }
+                } else {
+                  if (POCKET_BOTTOM === oppPocket) scoredOpp++;
+                  else oppFoul++;
+                }
+                continue;
+              }
+
+              if (b === shotSimBall) {
+                const dtarg = targetPocket === POCKET_BOTTOM ? dBot : dTop;
+                if (dtarg < minDistToTarget) minDistToTarget = dtarg;
+              }
+            }
+
+            // Colisões com pinos (bumpers) — apenas bolas em movimento
+            for (let i = 0; i < nBalls; i++) {
+              const b = simBalls[i];
+              if (b.pocketed || (b.vx === 0 && b.vy === 0)) continue;
+              for (let k = 0; k < nBumpers; k++) {
+                const bmp = bumpers[k];
+                const dx = b.x - bmp.x;
+                const dy = b.y - bmp.y;
+                const minDist = b.r + bmp.r;
+                const distSq = dx * dx + dy * dy;
+                if (distSq < minDist * minDist && distSq > 0.000001) {
+                  const dist = Math.sqrt(distSq);
+                  const nx = dx / dist;
+                  const ny = dy / dist;
+                  b.x = bmp.x + nx * minDist;
+                  b.y = bmp.y + ny * minDist;
+
+                  const vn = b.vx * nx + b.vy * ny;
+                  if (vn < 0) {
+                    const impulse = -(1 + BUMPER_RESTITUTION) * vn;
+                    b.vx += impulse * nx;
+                    b.vy += impulse * ny;
+                    const spd = Math.hypot(b.vx, b.vy);
+                    if (spd > BUMPER_MAX_BOUNCE) {
+                      b.vx = (b.vx / spd) * BUMPER_MAX_BOUNCE;
+                      b.vy = (b.vy / spd) * BUMPER_MAX_BOUNCE;
+                    }
+                    if (b === shotSimBall) bumperBounces++;
+                  }
+                }
+              }
+            }
+
+            // Colisões bola-bola — ignora pares totalmente parados
+            for (let i = 0; i < nBalls; i++) {
+              const a = simBalls[i];
+              if (a.pocketed) continue;
+              const aStopped = (a.vx === 0 && a.vy === 0);
+              for (let j = i + 1; j < nBalls; j++) {
+                const b = simBalls[j];
+                if (b.pocketed) continue;
+                if (aStopped && b.vx === 0 && b.vy === 0) continue;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const minDist = a.r + b.r;
+                const distSq = dx * dx + dy * dy;
+                if (distSq < minDist * minDist && distSq > 0.000001) {
+                  const dist = Math.sqrt(distSq);
+                  const nx = dx / dist;
+                  const ny = dy / dist;
+                  const overlap = (minDist - dist) * 0.5;
+                  a.x -= nx * overlap;
+                  a.y -= ny * overlap;
+                  b.x += nx * overlap;
+                  b.y += ny * overlap;
+
+                  const velAlongNormal = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+                  if (velAlongNormal < 0) {
+                    const impulse = -(1 + BALL_RESTITUTION) * velAlongNormal * 0.5;
+                    a.vx -= impulse * nx;
+                    a.vy -= impulse * ny;
+                    b.vx += impulse * nx;
+                    b.vy += impulse * ny;
+                    a.moved = true;
+                    b.moved = true;
+                  }
+                }
+              }
+            }
+          }
+
+          let anyMoving = false;
+          for (let i = 0; i < nBalls; i++) {
+            const b = simBalls[i];
+            if (b.pocketed) continue;
+            const spdSq = b.vx * b.vx + b.vy * b.vy;
+            if (spdSq < stopThresholdSq) {
+              b.vx = 0;
+              b.vy = 0;
+            } else {
+              anyMoving = true;
+            }
+          }
+
+          if (!anyMoving) break;
+          // Saída antecipada se houve falta grave na simulação rápida
+          if (scoredOpp > 0 || foulOwnPocket > 0) break;
+        }
+
+        // Verifica se alguma bola adversária foi empurrada na direção da caçapa adversária
+        let maxOppAdvance = 0;
+        for (const b of simBalls) {
+          if (b.color !== oppColor) continue;
+          if (b.pocketed === oppPocket) {
+            maxOppAdvance = 999;
+            break;
+          }
+          if (b.pocketed === targetPocket) continue;
+          const oldDist = Math.hypot(oppPocket.x - b.origX, oppPocket.y - b.origY);
+          const newDist = Math.hypot(oppPocket.x - b.x, oppPocket.y - b.y);
+          const advance = oldDist - newDist;
+          if (advance > maxOppAdvance) maxOppAdvance = advance;
+        }
+
+        return {
+          balls: simBalls,
+          shotBall: shotSimBall,
+          scoredOwn,
+          scoredOwnShotBall,
+          foulOwnPocket,
+          scoredOpp,
+          oppFoul,
+          wallBounces,
+          bumperBounces,
+          minDistToTarget,
+          maxOppAdvance
+        };
+      }
+
       function computeAIShot(aiColor) {
         const oppColor = aiColor === 'yellow' ? 'red' : 'yellow';
         const targetPocket = aiColor === 'yellow' ? POCKET_BOTTOM : POCKET_TOP;
@@ -1075,96 +1324,499 @@
         const oppBalls = balls.filter(b => b.color === oppColor && !b.inPocket && !b.sinking);
         if (myBalls.length === 0) return null;
 
-        // 1) Avalia o melhor tiro ofensivo (tentar encaçapar a própria bola)
+        // Avalia o perigo de uma bola adversária em relação à caçapa adversária
+        const getOppDanger = (ob, ballList) => {
+          if (ob.inPocket || ob.sinking || ob.pocketed) return 0;
+          const d = Math.hypot(oppPocket.x - ob.x, oppPocket.y - ob.y);
+          const clear = isPathClear(ob.x, ob.y, oppPocket.x, oppPocket.y, ob, null, 2.5, ballList);
+          const base = Math.max(0, 1 - d / 780);
+          return clear ? base * 1.55 : base * 0.62;
+        };
+
+        // Identifica a bola adversária mais perigosa (mais perto / livre para a caçapa superior)
+        const rankedOpp = oppBalls
+          .map(ob => ({
+            ball: ob,
+            dist: Math.hypot(oppPocket.x - ob.x, oppPocket.y - ob.y),
+            clear: isPathClear(ob.x, ob.y, oppPocket.x, oppPocket.y, ob, null, 2.5, balls),
+            danger: getOppDanger(ob, balls)
+          }))
+          .sort((a, b) => (b.danger - a.danger) || (a.dist - b.dist));
+
+        const topOpp = rankedOpp[0] || null;
+        const initialTotalDanger = rankedOpp.reduce((acc, item) => acc + item.danger, 0);
+
+        const leftWallX = PLAY_X + BALL_RADIUS;
+        const rightWallX = PLAY_X + PLAY_W - BALL_RADIUS;
+
+        // ============================================================
+        // 1) BUSCA OFENSIVA COM LOOKAHEAD (direto, tabelas, pinos, combos)
+        // ============================================================
+        const rawScoringHits = [];
+        const addOffenseCandidate = (ball, angle, speed, shotType) => {
+          const clampedSpeed = Math.min(MAX_SHOT_SPEED * 0.94, Math.max(360, speed));
+          const sim = simulateAIShot(ball.id, angle, clampedSpeed, aiColor, 3, 145);
+          if (!sim) return;
+          if (sim.scoredOwn > 0 && sim.foulOwnPocket === 0 && sim.scoredOpp === 0 && sim.maxOppAdvance < 28) {
+            rawScoringHits.push({
+              ball,
+              angle,
+              speed: clampedSpeed,
+              shotType,
+              sim,
+              quickScore:
+                sim.scoredOwn * 100 +
+                (shotType === 'direct' ? 18 : shotType === 'bank' ? 10 : 6) -
+                (sim.wallBounces * 3 + sim.bumperBounces * 2) -
+                Math.max(0, sim.maxOppAdvance) * 0.5
+            });
+          }
+        };
+
+        for (const mb of myBalls) {
+          const dxP = targetPocket.x - mb.x;
+          const dyP = targetPocket.y - mb.y;
+          const distP = Math.hypot(dxP, dyP);
+          const directAngle = Math.atan2(dyP, dxP);
+          const clearDirect = isPathClear(mb.x, mb.y, targetPocket.x, targetPocket.y, mb, null, 2.5);
+
+          // 1a) Tacadas diretas
+          const directOffsets = clearDirect ? [0, -0.025, 0.025] : [-0.08, -0.04, 0, 0.04, 0.08];
+          const directSpeeds = clearDirect
+            ? [distP * 1.45 + 170, distP * 1.9 + 240]
+            : [distP * 1.65 + 220, Math.min(MAX_SHOT_SPEED * 0.9, distP * 2.2 + 300)];
+          for (const off of directOffsets) {
+            for (const spd of directSpeeds) {
+              addOffenseCandidate(mb, directAngle + off, spd, 'direct');
+            }
+          }
+
+          // 1b) Tabelas nas paredes laterais (esquerda e direita)
+          const mirrorXs = [2 * leftWallX - targetPocket.x, 2 * rightWallX - targetPocket.x];
+          const bankOffsets = [-0.12, -0.06, 0, 0.06, 0.12];
+          for (const mx of mirrorXs) {
+            const bdx = mx - mb.x;
+            const bdy = targetPocket.y - mb.y;
+            const bDist = Math.hypot(bdx, bdy);
+            const bankAngle = Math.atan2(bdy, bdx);
+            const bankSpeeds = [Math.max(760, bDist * 1.45 + 180), Math.min(MAX_SHOT_SPEED * 0.92, bDist * 1.85 + 260)];
+            for (const off of bankOffsets) {
+              for (const spd of bankSpeeds) {
+                addOffenseCandidate(mb, bankAngle + off, spd, 'bank');
+              }
+            }
+          }
+
+          // 1c) Rebotes nos pinos (bumpers)
+          for (const bmp of bumpers) {
+            const distToBmp = Math.hypot(bmp.x - mb.x, bmp.y - mb.y);
+            if (distToBmp > 430 || distToBmp < BALL_RADIUS + bmp.r + 4) continue;
+            // Direção aproximada da normal de reflexão no pino
+            const inX = (mb.x - bmp.x) / distToBmp;
+            const inY = (mb.y - bmp.y) / distToBmp;
+            const outDx = targetPocket.x - bmp.x;
+            const outDy = targetPocket.y - bmp.y;
+            const outDist = Math.hypot(outDx, outDy);
+            if (outDist < 1) continue;
+            const outX = outDx / outDist;
+            const outY = outDy / outDist;
+            const bisX = inX + outX;
+            const bisY = inY + outY;
+            const bisLen = Math.hypot(bisX, bisY);
+            if (bisLen < 0.25) continue;
+
+            const contactX = bmp.x + (bisX / bisLen) * (bmp.r + BALL_RADIUS);
+            const contactY = bmp.y + (bisY / bisLen) * (bmp.r + BALL_RADIUS);
+            const bmpAngle = Math.atan2(contactY - mb.y, contactX - mb.x);
+            const bmpSpeed = Math.min(MAX_SHOT_SPEED * 0.88, Math.max(660, (distToBmp + outDist) * 1.3 + 140));
+            for (const off of [-0.055, 0, 0.055]) {
+              addOffenseCandidate(mb, bmpAngle + off, bmpSpeed, 'bumper');
+            }
+          }
+
+          // 1d) Combos (bater em outra bola amarela para encaçapá-la)
+          for (const mb2 of myBalls) {
+            if (mb2 === mb) continue;
+            const d2 = Math.hypot(targetPocket.x - mb2.x, targetPocket.y - mb2.y);
+            if (d2 >= distP + 60) continue;
+            const uX = (targetPocket.x - mb2.x) / Math.max(1, d2);
+            const uY = (targetPocket.y - mb2.y) / Math.max(1, d2);
+            const ghostX = mb2.x - uX * (BALL_RADIUS * 2);
+            const ghostY = mb2.y - uY * (BALL_RADIUS * 2);
+            const gDist = Math.hypot(ghostX - mb.x, ghostY - mb.y);
+            if (gDist < 1) continue;
+            const comboAngle = Math.atan2(ghostY - mb.y, ghostX - mb.x);
+            const comboSpeed = Math.min(MAX_SHOT_SPEED * 0.9, Math.max(680, (gDist + d2) * 1.55 + 180));
+            addOffenseCandidate(mb, comboAngle, comboSpeed, 'combo');
+          }
+        }
+
+        // Verificação de robustez em precisão exata (SUBSTEPS = 8) nos melhores candidatos ofensivos
+        rawScoringHits.sort((a, b) => b.quickScore - a.quickScore);
+        const topOffenseToVerify = [];
+        for (const cand of rawScoringHits) {
+          const duplicate = topOffenseToVerify.some(
+            c => c.ball.id === cand.ball.id && Math.abs(Math.atan2(Math.sin(c.angle - cand.angle), Math.cos(c.angle - cand.angle))) < 0.07
+          );
+          if (!duplicate) {
+            topOffenseToVerify.push(cand);
+            if (topOffenseToVerify.length >= 6) break;
+          }
+        }
+
         let bestOffense = null;
-        for (const b of myBalls) {
-          const dx = targetPocket.x - b.x;
-          const dy = targetPocket.y - b.y;
-          const dist = Math.hypot(dx, dy);
-          const angleToPocket = Math.atan2(dy, dx);
-          const clear = isPathClear(b.x, b.y, targetPocket.x, targetPocket.y, b, null, 3);
+        const verifyPerturbations = [
+          { da: 0, sp: 1.0 },
+          { da: -0.01, sp: 1.0 },
+          { da: 0.01, sp: 1.0 },
+          { da: -0.02, sp: 1.0 },
+          { da: 0.02, sp: 1.0 },
+          { da: 0, sp: 0.95 },
+          { da: 0, sp: 1.05 }
+        ];
 
-          // Probabilidade estimada de encaçapar a própria bola (0 a 1)
-          let chance = clear ? Math.max(0.15, 1 - dist / 760) : Math.max(0.05, 0.25 - dist / 2200);
-          if (clear && Math.abs(b.x - targetPocket.x) > 140) chance *= 0.85;
+        for (const cand of topOffenseToVerify) {
+          let cleanSuccess = 0;
+          let nominalSuccess = false;
+          let anyDisaster = false;
+          let maxOppAdvance = 0;
+          let totalOwnScored = 0;
 
-          const chosenAngle = clear ? angleToPocket : angleToPocket + (b.x < CENTER_X ? -0.32 : 0.32);
-          const speed = Math.min(MAX_SHOT_SPEED * 0.9, Math.max(430, dist * 1.32 + 160));
+          for (let i = 0; i < verifyPerturbations.length; i++) {
+            const p = verifyPerturbations[i];
+            const sim = simulateAIShot(cand.ball.id, cand.angle + p.da, cand.speed * p.sp, aiColor, SUBSTEPS, 210);
+            if (!sim) continue;
+            if (sim.scoredOpp > 0 || sim.foulOwnPocket > 0) {
+              anyDisaster = true;
+              break;
+            }
+            if (sim.maxOppAdvance > maxOppAdvance) maxOppAdvance = sim.maxOppAdvance;
+            if (sim.scoredOwn > 0) {
+              cleanSuccess++;
+              totalOwnScored += sim.scoredOwn;
+              if (i === 0) nominalSuccess = true;
+            }
+          }
 
-          if (!bestOffense || chance > bestOffense.chance) {
+          if (anyDisaster || !nominalSuccess || maxOppAdvance > 35) continue;
+
+          const realChance = cleanSuccess / verifyPerturbations.length;
+          const rankScore =
+            realChance * 100 +
+            (totalOwnScored / verifyPerturbations.length) * 12 +
+            (cand.shotType === 'direct' ? 6 : cand.shotType === 'bank' ? 3 : 1) -
+            maxOppAdvance * 0.2;
+
+          if (!bestOffense || rankScore > bestOffense.rankScore) {
             bestOffense = {
-              ball: b,
-              angle: chosenAngle,
-              speed,
-              chance,
-              clear
+              ball: cand.ball,
+              angle: cand.angle,
+              speed: cand.speed,
+              shotType: cand.shotType,
+              realChance,
+              rankScore,
+              isClear: cand.shotType === 'direct' && realChance >= 0.85,
+              isDefense: false,
+              actionType: 'score'
             };
           }
         }
 
-        // 2) Avalia o melhor tiro defensivo (acertar a bola adversária que ameaça a caçapa)
-        let bestDefense = null;
-        for (const ob of oppBalls) {
-          const distToOppPocket = Math.hypot(oppPocket.x - ob.x, oppPocket.y - ob.y);
-          const oppClearToPocket = isPathClear(ob.x, ob.y, oppPocket.x, oppPocket.y, ob, null, 2);
+        // Se encontrou uma tacada de alta probabilidade real de encaçapar (ou bola final com boa chance), executa!
+        const minChanceToAttack = myBalls.length === 1 ? 0.42 : (topOpp && topOpp.danger > 0.72 ? 0.56 : 0.42);
+        if (bestOffense && bestOffense.realChance >= minChanceToAttack) {
+          return finalizeAIShot(bestOffense);
+        }
 
-          // Quanto mais perto e desimpedida a bola adversária estiver, maior a ameaça (postura defensiva 4/5)
-          let threat = oppClearToPocket
-            ? Math.max(0, 1 - distToOppPocket / 760)
-            : Math.max(0, 0.58 - distToOppPocket / 950);
+        // ============================================================
+        // 2) DEFESA E BLOQUEIO (afastar a bola vermelha mais perigosa ou bloquear)
+        //    REGRA RÍGIDA: nunca empurrar bola vermelha na direção da caçapa superior!
+        // ============================================================
+        const rawDefenseCandidates = [];
 
-          if (threat < 0.15) continue;
+        const evaluateDefenseSim = (ball, angle, speed, mode) => {
+          const clampedSpeed = Math.min(MAX_SHOT_SPEED * 0.92, Math.max(240, speed));
+          const sim = simulateAIShot(ball.id, angle, clampedSpeed, aiColor, 3, 145);
+          if (!sim) return;
+
+          // Proíbe falta na própria caçapa, encaçapar bola adversária ou empurrar qualquer bola adversária para mais perto da caçapa superior
+          if (sim.foulOwnPocket > 0 || sim.scoredOpp > 0 || sim.maxOppAdvance > 8) return;
+
+          let newTotalDanger = 0;
+          let topOppNewDist = topOpp ? topOpp.dist : 500;
+          let topOppNewClear = topOpp ? topOpp.clear : false;
+          let topOppNewDanger = topOpp ? topOpp.danger : 0;
+          let topOppRespawned = false;
+
+          for (const sb of sim.balls) {
+            if (sb.color !== oppColor) continue;
+            if (sb.pocketed === targetPocket) {
+              if (topOpp && sb.id === topOpp.ball.id) topOppRespawned = true;
+              continue;
+            }
+            const d = getOppDanger(sb, sim.balls);
+            newTotalDanger += d;
+            if (topOpp && sb.id === topOpp.ball.id) {
+              topOppNewDist = Math.hypot(oppPocket.x - sb.x, oppPocket.y - sb.y);
+              topOppNewClear = isPathClear(sb.x, sb.y, oppPocket.x, oppPocket.y, sb, null, 2.5, sim.balls);
+              topOppNewDanger = d;
+            }
+          }
+
+          let score = 0;
+
+          if (topOpp) {
+            const pushedAway = Math.max(0, topOppNewDist - topOpp.dist);
+            const dangerReduction = initialTotalDanger - newTotalDanger;
+            const topDangerReduction = topOpp.danger - topOppNewDanger;
+
+            // Bônus forte por afastar a bola vermelha mais perigosa
+            score += pushedAway * (0.45 + topOpp.danger * 0.55);
+            score += topDangerReduction * 140;
+            score += dangerReduction * 75;
+
+            // Bônus por mandar a bola adversária para a caçapa inferior (ela volta para a saída!)
+            if (topOppRespawned) score += 160;
+            if (sim.oppFoul > 0) score += sim.oppFoul * 55;
+
+            // Bônus alto por posicionar a própria bola amarela na frente dela bloqueando a linha da caçapa superior
+            if (topOpp.clear && !topOppNewClear) {
+              score += 115 + topOpp.danger * 70;
+            } else if (!topOppNewClear && mode === 'block') {
+              // Mesmo se já parcialmente bloqueada, ficar exatamente na linha entre a vermelha e a caçapa superior ajuda
+              const sb = sim.shotBall;
+              if (sb && !sb.pocketed) {
+                const segDx = oppPocket.x - topOpp.ball.x;
+                const segDy = oppPocket.y - topOpp.ball.y;
+                const segLen = Math.hypot(segDx, segDy);
+                if (segLen > 1) {
+                  const proj = ((sb.x - topOpp.ball.x) * segDx + (sb.y - topOpp.ball.y) * segDy) / segLen;
+                  const perp = Math.abs((sb.x - topOpp.ball.x) * (-segDy / segLen) + (sb.y - topOpp.ball.y) * (segDx / segLen));
+                  if (proj > BALL_RADIUS * 1.5 && proj < segLen - 10 && perp < BALL_RADIUS * 1.8) {
+                    score += 75;
+                  }
+                }
+              }
+            }
+          }
+
+          // Bônus extra se também encaçapou própria bola por tabela/acidente limpo
+          if (sim.scoredOwn > 0) score += 120 * sim.scoredOwn;
+
+          // Bônus secundário por deixar a própria bola amarela em boa posição ofensiva para o próximo turno
+          if (sim.shotBall && !sim.shotBall.pocketed) {
+            const oldOwnDist = Math.hypot(targetPocket.x - ball.x, targetPocket.y - ball.y);
+            const newOwnDist = Math.hypot(targetPocket.x - sim.shotBall.x, targetPocket.y - sim.shotBall.y);
+            score += (oldOwnDist - newOwnDist) * 0.14;
+            if (isPathClear(sim.shotBall.x, sim.shotBall.y, targetPocket.x, targetPocket.y, sim.shotBall, null, 2.5, sim.balls)) {
+              score += 28;
+            }
+          }
+
+          if (score > 8) {
+            rawDefenseCandidates.push({
+              ball,
+              angle,
+              speed: clampedSpeed,
+              mode,
+              score,
+              sim
+            });
+          }
+        };
+
+        // 2a) Candidatos para afastar as bolas vermelhas mais perigosas (top 2)
+        const targetsToKnock = rankedOpp.slice(0, 2);
+        for (const item of targetsToKnock) {
+          const ob = item.ball;
+          const toOppX = (oppPocket.x - ob.x) / Math.max(1, item.dist);
+          const toOppY = (oppPocket.y - ob.y) / Math.max(1, item.dist);
 
           for (const mb of myBalls) {
             const dx = ob.x - mb.x;
             const dy = ob.y - mb.y;
             const hitDist = Math.hypot(dx, dy);
             if (hitDist < 1) continue;
-            const clearToHit = isPathClear(mb.x, mb.y, ob.x, ob.y, mb, ob, 2);
-            if (!clearToHit) continue;
 
-            // Direção do impacto sobre a bola adversária
-            const hitDirX = dx / hitDist;
-            const hitDirY = dy / hitDist;
+            const baseAngle = Math.atan2(dy, dx);
+            const dirX = dx / hitDist;
+            const dirY = dy / hitDist;
+            const towardOpp = dirX * toOppX + dirY * toOppY;
 
-            // Direção da bola adversária até a caçapa em que o adversário pontua
-            const toOppPocketX = (oppPocket.x - ob.x) / Math.max(1, distToOppPocket);
-            const toOppPocketY = (oppPocket.y - ob.y) / Math.max(1, distToOppPocket);
+            // Só testa impacto direto/cortado se não for frontalmente na direção da caçapa superior
+            if (towardOpp < 0.35) {
+              const cutOffsets = [-0.2, -0.1, 0, 0.1, 0.2];
+              const hitSpeeds = [Math.max(600, hitDist * 1.55 + 220), Math.min(MAX_SHOT_SPEED * 0.9, hitDist * 2.1 + 320)];
+              for (const off of cutOffsets) {
+                for (const spd of hitSpeeds) {
+                  evaluateDefenseSim(mb, baseAngle + off, spd, 'defense');
+                }
+              }
+            }
 
-            // Produto escalar: > 0 empurra na direção da caçapa adversária (suicida!)
-            // ~ 0 empurra de lado (lateral); < 0 afasta da caçapa adversária
-            const towardOppPocket = hitDirX * toOppPocketX + hitDirY * toOppPocketY;
+            // Também testa tabela lateral para acertar a bola vermelha por um ângulo seguro (empurrando para baixo/lado)
+            const bankTargetXs = [2 * leftWallX - ob.x, 2 * rightWallX - ob.x];
+            for (const bx of bankTargetXs) {
+              const bAngle = Math.atan2(ob.y - mb.y, bx - mb.x);
+              const bDist = Math.hypot(bx - mb.x, ob.y - mb.y);
+              evaluateDefenseSim(mb, bAngle, Math.min(MAX_SHOT_SPEED * 0.9, Math.max(760, bDist * 1.5 + 200)), 'defense');
+            }
+          }
+        }
 
-            // Proíbe qualquer tacada que empurre a bola inimiga para a caçapa dela
-            if (towardOppPocket > 0.05) continue;
+        // 2b) Candidatos de bloqueio: posicionar a própria bola amarela na frente da vermelha mais perigosa
+        if (topOpp) {
+          const ob = topOpp.ball;
+          const distOpp = Math.max(1, topOpp.dist);
+          const ux = (oppPocket.x - ob.x) / distOpp;
+          const uy = (oppPocket.y - ob.y) / distOpp;
 
-            // Bônus alto para bolas laterais (towardOppPocket perto de 0) e frontais (< 0)
-            const safetyScore = (1 - towardOppPocket) * 1.1;
+          const blockFractions = [
+            Math.min(44, distOpp * 0.45),
+            Math.min(82, distOpp * 0.65),
+            Math.min(130, distOpp * 0.8)
+          ];
 
-            // Penaliza se a própria bola da IA estiver muito longe
-            const score = threat * 1.6 + safetyScore - hitDist / 1200;
-            if (!bestDefense || score > bestDefense.score) {
-              bestDefense = {
+          for (const offsetDist of blockFractions) {
+            if (offsetDist < BALL_RADIUS * 2.2) continue;
+            const bx = Math.max(PLAY_X + BALL_RADIUS + 4, Math.min(PLAY_X + PLAY_W - BALL_RADIUS - 4, ob.x + ux * offsetDist));
+            const by = Math.max(PLAY_Y + BALL_RADIUS + 4, Math.min(PLAY_Y + PLAY_H - BALL_RADIUS - 4, ob.y + uy * offsetDist));
+
+            // Evita pontos em cima de pinos
+            let nearBumper = false;
+            for (const bmp of bumpers) {
+              if (Math.hypot(bmp.x - bx, bmp.y - by) < bmp.r + BALL_RADIUS + 4) {
+                nearBumper = true;
+                break;
+              }
+            }
+            if (nearBumper) continue;
+
+            for (const mb of myBalls) {
+              const dToBlock = Math.hypot(bx - mb.x, by - mb.y);
+              if (dToBlock < 22) continue;
+              const blockAngle = Math.atan2(by - mb.y, bx - mb.x);
+              // Velocidade exata para parar no ponto de bloqueio sob arrasto exponencial
+              const stopSpeed = dToBlock * FRICTION_PER_SECOND + 16;
+              evaluateDefenseSim(mb, blockAngle, stopSpeed, 'block');
+              evaluateDefenseSim(mb, blockAngle, stopSpeed * 1.12, 'block');
+            }
+          }
+        }
+
+        // Verifica em precisão exata os melhores candidatos de defesa/bloqueio para garantir segurança total
+        rawDefenseCandidates.sort((a, b) => b.score - a.score);
+        const topDefenseToVerify = [];
+        for (const cand of rawDefenseCandidates) {
+          const duplicate = topDefenseToVerify.some(
+            c => c.ball.id === cand.ball.id && Math.abs(Math.atan2(Math.sin(c.angle - cand.angle), Math.cos(c.angle - cand.angle))) < 0.08
+          );
+          if (!duplicate) {
+            topDefenseToVerify.push(cand);
+            if (topDefenseToVerify.length >= 5) break;
+          }
+        }
+
+        let bestDefense = null;
+        for (const cand of topDefenseToVerify) {
+          let safeAll = true;
+          for (const da of [0, -0.012, 0.012]) {
+            const sim = simulateAIShot(cand.ball.id, cand.angle + da, cand.speed, aiColor, SUBSTEPS, 200);
+            if (!sim || sim.scoredOpp > 0 || sim.foulOwnPocket > 0 || sim.maxOppAdvance > 12) {
+              safeAll = false;
+              break;
+            }
+          }
+          if (!safeAll) continue;
+          bestDefense = {
+            ball: cand.ball,
+            angle: cand.angle,
+            speed: cand.speed,
+            isClear: true,
+            realChance: 0.8,
+            isDefense: true,
+            actionType: cand.mode === 'block' ? 'block' : 'defense'
+          };
+          break;
+        }
+
+        if (bestDefense) {
+          return finalizeAIShot(bestDefense);
+        }
+
+        // Se havia uma jogada ofensiva de menor chance (mas segura), usa ela antes do fallback posicional
+        if (bestOffense) {
+          return finalizeAIShot(bestOffense);
+        }
+
+        // ============================================================
+        // 3) FALLBACK POSICIONAL SEGURO (aproximar bola amarela da caçapa inferior sem ajudar o vermelho)
+        // ============================================================
+        let bestPosition = null;
+        for (const mb of myBalls) {
+          const baseAngle = Math.atan2(targetPocket.y - mb.y, targetPocket.x - mb.x);
+          const distP = Math.hypot(targetPocket.x - mb.x, targetPocket.y - mb.y);
+          for (const off of [-0.45, -0.22, 0, 0.22, 0.45]) {
+            const spd = Math.min(MAX_SHOT_SPEED * 0.75, Math.max(420, distP * 1.15 + 120));
+            const sim = simulateAIShot(mb.id, baseAngle + off, spd, aiColor, 4, 165);
+            if (!sim || sim.scoredOpp > 0 || sim.foulOwnPocket > 0 || sim.maxOppAdvance > 8) continue;
+
+            const sb = sim.shotBall;
+            const newDist = sb && !sb.pocketed ? Math.hypot(targetPocket.x - sb.x, targetPocket.y - sb.y) : 999;
+            const clearNext = sb && !sb.pocketed && isPathClear(sb.x, sb.y, targetPocket.x, targetPocket.y, sb, null, 2.5, sim.balls);
+            const posScore = (distP - newDist) + (clearNext ? 140 : 0) + (sim.scoredOwn * 300);
+
+            if (!bestPosition || posScore > bestPosition.posScore) {
+              bestPosition = {
                 ball: mb,
-                targetBall: ob,
-                angle: Math.atan2(dy, dx),
-                speed: Math.min(MAX_SHOT_SPEED * 0.9, Math.max(540, hitDist * 1.65 + 260)),
-                score,
-                threat
+                angle: baseAngle + off,
+                speed: spd,
+                posScore,
+                isClear: false,
+                realChance: 0.3,
+                isDefense: false,
+                actionType: 'position'
               };
             }
           }
         }
 
-        // Postura defensiva 4/5: só prioriza o ataque direto quando a chance for MUITO alta (>= 0.78)
-        const highChanceToScore = bestOffense && bestOffense.clear && bestOffense.chance >= 0.78;
-        const chosen = (!highChanceToScore && bestDefense) ? bestDefense : bestOffense;
+        if (bestPosition) {
+          return finalizeAIShot(bestPosition);
+        }
 
-        // Precisão 4/5: variação mínima de ângulo e força
-        const isDefense = chosen === bestDefense;
-        const jitter = (Math.random() - 0.5) * (isDefense ? 0.018 : 0.024);
+        // Último recurso absoluto (nunca deveria ocorrer)
+        const fallbackBall = myBalls[0];
+        const fallbackAngle = Math.atan2(targetPocket.y - fallbackBall.y, targetPocket.x - fallbackBall.x);
+        return finalizeAIShot({
+          ball: fallbackBall,
+          angle: fallbackAngle,
+          speed: 550,
+          isClear: false,
+          realChance: 0.2,
+          isDefense: false,
+          actionType: 'position'
+        });
+      }
+
+      function finalizeAIShot(chosen) {
+        // Imprecisão mínima quando a jogada é clara e confirmada pela simulação
+        let angleSpread = 0.014;
+        let speedSpread = 0.025;
+        if (chosen.isClear || (chosen.realChance >= 0.85 && !chosen.isDefense)) {
+          angleSpread = 0.004;
+          speedSpread = 0.01;
+        } else if (chosen.realChance >= 0.5 || chosen.isDefense) {
+          angleSpread = 0.008;
+          speedSpread = 0.016;
+        }
+
+        const jitter = (Math.random() - 0.5) * angleSpread;
         const finalAngle = chosen.angle + jitter;
-        const finalSpeed = chosen.speed * (0.985 + Math.random() * 0.03);
+        const finalSpeed = Math.min(
+          MAX_SHOT_SPEED * 0.95,
+          chosen.speed * (1 - speedSpread * 0.5 + Math.random() * speedSpread)
+        );
         const nx = Math.cos(finalAngle);
         const ny = Math.sin(finalAngle);
 
@@ -1175,7 +1827,8 @@
           nx,
           ny,
           power01: Math.min(1, finalSpeed / MAX_SHOT_SPEED),
-          isDefense
+          isDefense: !!chosen.isDefense,
+          actionType: chosen.actionType || (chosen.isDefense ? 'defense' : 'score')
         };
       }
 
@@ -1193,7 +1846,15 @@
           shot.ball.vy = shot.vy;
           playCueSound(shot.power01);
           turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
-          setEventLog(shot.isDefense ? 'IA jogou na defesa para afastar sua bola!' : 'IA tentou encaçapar!');
+          const logMsg =
+            shot.actionType === 'block'
+              ? 'IA posicionou uma bola para bloquear seu ataque!'
+              : shot.isDefense
+                ? 'IA jogou na defesa para afastar sua bola!'
+                : shot.actionType === 'position'
+                  ? 'IA reposicionou sua bola para a próxima jogada!'
+                  : 'IA tentou encaçapar!';
+          setEventLog(logMsg);
           gamePhase = 'moving';
         }, 850);
       }
