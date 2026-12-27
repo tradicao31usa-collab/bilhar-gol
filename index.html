@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bumper Pool • Bilhar Gol</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #1e242b 0%, #101318 60%, #090b0e 100%);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #f3f4f6;
+      touch-action: none;
+    }
+
+    .wood-frame {
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.72),
+        0 8px 20px rgba(0, 0, 0, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .btn-control {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: all 0.16s ease;
+      backdrop-filter: blur(8px);
+    }
+
+    .btn-control:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.24);
+      transform: translateY(-1px);
+    }
+
+    .btn-control:active {
+      transform: translateY(0px) scale(0.97);
+    }
+
+    .btn-active {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.22));
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #d1fae5;
+    }
+
+    .turn-glow-red {
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.45);
+      border-color: rgba(248, 113, 113, 0.75) !important;
+    }
+
+    .turn-glow-yellow {
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+      border-color: rgba(251, 191, 36, 0.75) !important;
+    }
+
+    .countdown-pop {
+      animation: popScale 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes popScale {
+      0% { transform: scale(0.45); opacity: 0; }
+      35% { transform: scale(1.18); opacity: 1; }
+      75% { transform: scale(1); opacity: 1; }
+      100% { transform: scale(0.9); opacity: 0; }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between h-full w-full p-2 sm:p-3">
+
+  <!-- Cabeçalho / Placar Compacto -->
+  <header class="w-full max-w-2xl flex flex-col gap-2 shrink-0 z-10">
+    <div class="flex items-center justify-between gap-2 bg-slate-900/75 border border-white/10 rounded-2xl px-3 py-2 backdrop-blur-md shadow-xl">
+
+      <!-- Placar Jogador Vermelho (Parte Inferior) -->
+      <div id="card-red" class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-white/10 bg-red-950/35 transition-all duration-300 min-w-[104px] sm:min-w-[132px]">
+        <div class="w-5 h-5 rounded-full bg-gradient-to-br from-red-400 via-red-600 to-red-900 shadow-inner ring-1 ring-white/40 shrink-0"></div>
+        <div class="flex flex-col leading-tight">
+          <span class="text-[10px] uppercase tracking-wider text-red-200/80 font-semibold">Vermelho</span>
+          <div class="flex items-baseline gap-1">
+            <span id="count-red" class="text-base sm:text-lg font-extrabold text-white">5</span>
+            <span class="text-[10px] text-white/55">restam</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Central / Fase / Eventos -->
+      <div class="flex-1 flex flex-col items-center text-center px-1 min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span id="turn-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+          <span id="turn-label" class="text-xs sm:text-sm font-bold text-white truncate">Saída Simultânea</span>
+        </div>
+        <span id="event-log" class="text-[10px] sm:text-xs text-emerald-300/95 truncate max-w-full mt-0.5 font-medium">
+          Ajuste a mira e clique em Iniciar Saída (ou Espaço)
+        </span>
+      </div>
+
+      <!-- Placar Jogador Amarelo (Parte Superior) -->
+      <div id="card-yellow" class="flex items-center justify-end gap-2 px-2.5 py-1.5 rounded-xl border border-white/10 bg-amber-950/35 transition-all duration-300 min-w-[104px] sm:min-w-[132px]">
+        <div class="flex flex-col leading-tight text-right">
+          <span id="label-yellow" class="text-[10px] uppercase tracking-wider text-amber-200/80 font-semibold">Amarelo (IA)</span>
+          <div class="flex items-baseline justify-end gap-1">
+            <span id="count-yellow" class="text-base sm:text-lg font-extrabold text-white">5</span>
+            <span class="text-[10px] text-white/55">restam</span>
+          </div>
+        </div>
+        <div class="w-5 h-5 rounded-full bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-700 shadow-inner ring-1 ring-white/40 shrink-0"></div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Área Principal da Mesa -->
+  <main class="relative flex-1 w-full flex items-center justify-center min-h-0 my-1.5 sm:my-2">
+    <div id="table-container" class="relative h-full w-full flex items-center justify-center">
+      <div id="canvas-wrapper" class="relative rounded-[22px] wood-frame overflow-hidden flex items-center justify-center">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Toast / Aviso Rápido Elegante dentro da Mesa -->
+        <div id="toast-banner" class="hidden pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-slate-950/85 border border-emerald-400/50 text-emerald-200 text-xs font-bold shadow-xl backdrop-blur-md whitespace-nowrap">
+        </div>
+
+        <!-- Botão de Iniciar Saída Simultânea + Dica de Controles -->
+        <div id="lag-confirm-bar" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[95%]">
+          <div id="lag-controls-hint" class="px-3 py-1 rounded-full bg-slate-950/80 border border-white/15 text-[10px] sm:text-[11px] font-medium text-gray-200 backdrop-blur-md text-center whitespace-nowrap">
+            Vermelho: <span class="text-red-300 font-semibold">Mouse</span> • Amarelo: <span class="text-amber-300 font-semibold">IA</span>
+          </div>
+          <button id="btn-start-simultaneous" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs sm:text-sm font-extrabold transition shadow-[0_0_20px_rgba(16,185,129,0.45)] flex items-center gap-1.5 whitespace-nowrap">
+            <span>▶</span>
+            <span>Iniciar Saída (5, 4, 3, 2, 1, JÁ!)</span>
+          </button>
+        </div>
+
+        <!-- Contagem Regressiva Central (5... 4... 3... 2... 1... JÁ!) -->
+        <div id="countdown-overlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center z-30">
+          <div id="countdown-text" class="text-7xl sm:text-8xl font-black tracking-tight text-white drop-shadow-[0_10px_28px_rgba(0,0,0,0.85)]">5</div>
+        </div>
+
+        <!-- Banner de Fim de Jogo -->
+        <div id="winner-overlay" class="hidden absolute inset-0 bg-black/72 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-40">
+          <div id="winner-badge" class="w-16 h-16 rounded-full mb-4 shadow-2xl ring-4 ring-white/30 flex items-center justify-center text-3xl">🏆</div>
+          <h2 id="winner-title" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mb-1">Vermelho Venceu!</h2>
+          <p id="winner-subtitle" class="text-sm text-gray-300 mb-6 max-w-xs">Todas as 5 bolas foram encaçapadas na caçapa adversária.</p>
+          <button id="btn-play-again" class="px-6 py-3 rounded-xl font-bold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg transition transform hover:-translate-y-0.5 active:scale-95">
+            Jogar Novamente
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Barra de Controles Inferior -->
+  <footer class="w-full max-w-2xl flex items-center justify-center gap-2 sm:gap-2.5 flex-wrap shrink-0 z-10 pb-0.5">
+    <button id="btn-mode" class="btn-control btn-active rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+      <span id="mode-icon">🤖</span>
+      <span id="mode-text">Modo: vs IA</span>
+    </button>
+
+    <button id="btn-sound" class="btn-control btn-active rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+      <span id="sound-icon">🔊</span>
+      <span id="sound-text">Som: Ligado</span>
+    </button>
+
+    <button id="btn-rules" class="btn-control rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+      <span>📖</span>
+      <span>Regras</span>
+    </button>
+
+    <button id="btn-restart" class="btn-control rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5 hover:!border-rose-400/50 hover:!text-rose-200">
+      <span>↻</span>
+      <span>Reiniciar</span>
+    </button>
+  </footer>
+
+  <!-- Modal de Regras -->
+  <div id="rules-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-white/15 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
+          <span>🎱</span> Regras do Bumper Pool
+        </h3>
+        <button id="btn-close-rules" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 font-bold transition">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs sm:text-sm text-gray-300 leading-relaxed">
+        <p><strong class="text-white">⏱️ Saída Simultânea (5... 4... 3... 2... 1... JÁ!):</strong></p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li>As 5 bolas <span class="text-red-400 font-semibold">Vermelhas</span> começam alinhadas lado a lado na parte <strong>inferior</strong> (à frente da caçapa Vermelha), com a bola marcada no centro.</li>
+          <li>As 5 bolas <span class="text-amber-400 font-semibold">Amarelas</span> começam alinhadas lado a lado na parte <strong>superior</strong> (à frente da caçapa Amarela), com a bola marcada no centro.</li>
+          <li><strong>Ambos os tacos ficam visíveis ao mesmo tempo!</strong></li>
+          <li id="rules-2p-item"><strong>2 Jogadores (Local):</strong> O <span class="text-red-400 font-semibold">Vermelho</span> controla mira e força com o <strong>Mouse</strong> (clique e puxe na parte inferior). O <span class="text-amber-400 font-semibold">Amarelo</span> controla ao mesmo tempo pelas <strong>Setas do Teclado</strong>: <kbd class="px-1 py-0.5 rounded bg-white/10 text-[11px]">←/→</kbd> para ângulo e <kbd class="px-1 py-0.5 rounded bg-white/10 text-[11px]">↑/↓</kbd> para força. Após a saída, o <strong>mouse é revezado</strong> entre os jogadores com a mesa invertida para a visão de quem joga. Em celulares/tablets, ambos podem usar <strong>multi-touch</strong> cada um na sua metade!</li>
+          <li id="rules-mobile-item" class="hidden"><strong>1 Jogador (Mobile):</strong> Toque e arraste em qualquer uma das suas bolas <span class="text-red-400 font-semibold">Vermelhas</span> para mirar e definir a força contra o Computador (Amarelo).</li>
+          <li>Pressione <strong>Iniciar Saída</strong> (ou <kbd id="rules-space-key" class="px-1 py-0.5 rounded bg-white/10 text-[11px]">Espaço</kbd>): você ainda pode fazer microajustes até o instante exato do <strong>JÁ!</strong></li>
+          <li><strong>Desempate da Saída:</strong> Se ambos errarem a caçapa, começa o próximo turno quem tiver deixado a bola mais próxima da <strong>caçapa adversária</strong>!</li>
+        </ul>
+
+        <p><strong class="text-white">🎯 Objetivo:</strong> Encaçapar suas 5 bolas na caçapa do lado <strong class="text-emerald-400">adversário</strong>:</p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li><span class="text-red-400 font-semibold">Vermelho</span> → mira na caçapa <strong>Superior</strong> (Amarela).</li>
+          <li><span class="text-amber-400 font-semibold">Amarelo</span> → mira na caçapa <strong>Inferior</strong> (Vermelha).</li>
+        </ul>
+
+        <p><strong class="text-white">⚡ Pinos Emborrachados:</strong> Os 12 pinos (2 guardando cada caçapa e 8 formando o diamante/cruz central) rebatem as bolas com anel de borracha elástica.</p>
+      </div>
+
+      <button id="btn-ok-rules" class="mt-5 w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
+        Entendi, vamos jogar!
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * BUMPER POOL / BILHAR GOL
+     * Versão clássica com alinhamento lado a lado e Saída Simultânea com contagem regressiva (3, 2, 1, JÁ!).
+     */
+    (() => {
+      // ============================================================
+      // CONSTANTES E DIMENSÕES LÓGICAS DA MESA (Proporção 2:3)
+      // ============================================================
+      const LOGICAL_W = 560; // +40px (ajuste mínimo para permitir tabela lateral dos cantos)
+      const LOGICAL_H = 780;
+      const RAIL = 40;
+
+      const PLAY_X = RAIL;
+      const PLAY_Y = RAIL;
+      const PLAY_W = LOGICAL_W - RAIL * 2; // 480
+      const PLAY_H = LOGICAL_H - RAIL * 2; // 700
+      const CENTER_X = LOGICAL_W / 2;
+      const CENTER_Y = LOGICAL_H / 2;
+
+      const BALL_RADIUS = 14.5;
+      const BUMPER_RADIUS = 16.5;
+      const POCKET_RADIUS = 20; // Reduzido em 15% (de 23.5 para 20)
+
+      // Caçapas opostas: Amarela em cima (alvo do Vermelho), Vermelha embaixo (alvo do Amarelo)
+      const POCKET_TOP = { x: CENTER_X, y: PLAY_Y + 26, owner: 'yellow' };
+      const POCKET_BOTTOM = { x: CENTER_X, y: PLAY_Y + PLAY_H - 26, owner: 'red' };
+
+      // Parâmetros físicos
+      const SUBSTEPS = 8;
+      const FRICTION_PER_SECOND = 1.45;
+      const MIN_SPEED_STOP = 4.2;
+      const MAX_SHOT_SPEED = 1550;
+      const MAX_DRAG_DIST = 145;
+      const WALL_RESTITUTION = 0.84;
+      const BALL_RESTITUTION = 0.94;
+      const BUMPER_RESTITUTION = 1.12;
+      const BUMPER_MAX_BOUNCE = 1250;
+
+      // ============================================================
+      // ELEMENTOS DO DOM
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasWrapper = document.getElementById('canvas-wrapper');
+      const tableContainer = document.getElementById('table-container');
+
+      const countRedEl = document.getElementById('count-red');
+      const countYellowEl = document.getElementById('count-yellow');
+      const cardRedEl = document.getElementById('card-red');
+      const cardYellowEl = document.getElementById('card-yellow');
+      const labelYellowEl = document.getElementById('label-yellow');
+      const turnDotEl = document.getElementById('turn-dot');
+      const turnLabelEl = document.getElementById('turn-label');
+      const eventLogEl = document.getElementById('event-log');
+
+      const toastBanner = document.getElementById('toast-banner');
+      const lagConfirmBar = document.getElementById('lag-confirm-bar');
+      const lagControlsHint = document.getElementById('lag-controls-hint');
+      const btnStartSimultaneous = document.getElementById('btn-start-simultaneous');
+
+      const countdownOverlay = document.getElementById('countdown-overlay');
+      const countdownText = document.getElementById('countdown-text');
+
+      const winnerOverlay = document.getElementById('winner-overlay');
+      const winnerBadge = document.getElementById('winner-badge');
+      const winnerTitle = document.getElementById('winner-title');
+      const winnerSubtitle = document.getElementById('winner-subtitle');
+
+      const btnMode = document.getElementById('btn-mode');
+      const modeIcon = document.getElementById('mode-icon');
+      const modeText = document.getElementById('mode-text');
+      const rules2pItem = document.getElementById('rules-2p-item');
+      const rulesMobileItem = document.getElementById('rules-mobile-item');
+      const rulesSpaceKey = document.getElementById('rules-space-key');
+      const btnSound = document.getElementById('btn-sound');
+      const soundIcon = document.getElementById('sound-icon');
+      const soundText = document.getElementById('sound-text');
+      const btnRules = document.getElementById('btn-rules');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnPlayAgain = document.getElementById('btn-play-again');
+      const rulesModal = document.getElementById('rules-modal');
+      const btnCloseRules = document.getElementById('btn-close-rules');
+      const btnOkRules = document.getElementById('btn-ok-rules');
+
+      // ============================================================
+      // ÁUDIO SINTETIZADO (WEB AUDIO API)
+      // ============================================================
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playCountdownBeep(isGo = false) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = isGo ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
+        if (isGo) {
+          osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.12);
+        }
+        gain.gain.setValueAtTime(isGo ? 0.28 : 0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.36 : 0.18));
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + (isGo ? 0.38 : 0.2));
+      }
+
+      function playCueSound(power01) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(190 + power01 * 120, now);
+        osc.frequency.exponentialRampToValueAtTime(65, now + 0.08);
+        gain.gain.setValueAtTime(0.08 + power01 * 0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }
+
+      function playBallHitSound(impactSpeed) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const intensity = Math.min(1, impactSpeed / 550);
+        if (intensity < 0.04) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(920 + intensity * 450, now);
+        osc.frequency.exponentialRampToValueAtTime(340, now + 0.045);
+        gain.gain.setValueAtTime(intensity * 0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.055);
+      }
+
+      function playBumperSound(impactSpeed) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const intensity = Math.min(1, impactSpeed / 500);
+        if (intensity < 0.04) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140 + intensity * 70, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+        gain.gain.setValueAtTime(intensity * 0.3, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      }
+
+      function playWallSound(impactSpeed) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const intensity = Math.min(1, impactSpeed / 600);
+        if (intensity < 0.05) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(70, now + 0.06);
+        gain.gain.setValueAtTime(intensity * 0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      }
+
+      function playPocketSound(isGood) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        if (isGood) {
+          [440, 554.37, 659.25].forEach((freq, idx) => {
+            const osc = ac.createOscillator();
+            const gain = ac.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+            gain.gain.setValueAtTime(0.14, now + idx * 0.055);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.25);
+            osc.connect(gain);
+            gain.connect(ac.destination);
+            osc.start(now + idx * 0.055);
+            osc.stop(now + idx * 0.055 + 0.27);
+          });
+        } else {
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.25);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        }
+      }
+
+      // ============================================================
+      // TEXTURA DE FELTRO PROCEDURAL
+      // ============================================================
+      let feltPattern = null;
+      function buildFeltPattern() {
+        const off = document.createElement('canvas');
+        off.width = 96;
+        off.height = 96;
+        const octx = off.getContext('2d');
+        octx.fillStyle = '#0d6e47';
+        octx.fillRect(0, 0, 96, 96);
+
+        for (let i = 0; i < 650; i++) {
+          const x = Math.random() * 96;
+          const y = Math.random() * 96;
+          const alpha = 0.02 + Math.random() * 0.04;
+          octx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+          octx.fillRect(x, y, 1.5, 1.5);
+        }
+        feltPattern = ctx.createPattern(off, 'repeat');
+      }
+
+      // ============================================================
+      // ESTADO DO JOGO
+      // ============================================================
+      const isMobile = window.matchMedia('(max-width: 768px)').matches ||
+        (window.matchMedia('(pointer: coarse)').matches && 'ontouchstart' in window);
+      let vsAI = true;
+      let currentPlayer = 'red'; // Jogador 1 (Vermelho) embaixo, Jogador 2 (Amarelo/IA) em cima
+      // Fases:
+      // 'lag_aim' | 'countdown' | 'lag_moving'
+      // 'idle' | 'aiming' | 'moving' | 'ai_thinking' | 'gameover'
+      let gamePhase = 'lag_aim';
+      let balls = [];
+      let bumpers = [];
+      let particles = [];
+      let floatingTexts = [];
+
+      // Estado simultâneo dos dois tacos na saída (e para controle por teclado / multi-touch)
+      let simultaneousAim = {
+        red: { ball: null, angle: -Math.PI / 2, power: 0.72 },
+        yellow: { ball: null, angle: Math.PI / 2, power: 0.72 }
+      };
+
+      // Teclas pressionadas para controle fluido do Amarelo (Setas ←/→ e ↑/↓)
+      const keysPressed = new Set();
+
+      // Controle multi-touch simultâneo (pointerId -> { player, ball, dist })
+      const activeTouches = new Map();
+
+      let turnEvents = {
+        scoredOwn: false,
+        scoredRed: false,
+        scoredYellow: false,
+        foulOwnPocket: false
+      };
+
+      // Controle de mira / estilingue (usado também nos turnos normais)
+      let selectedBall = null;
+      let aimVector = { x: 0, y: 0, dist: 0 };
+      let aiTimer = null;
+      let countdownTimers = [];
+      let toastTimer = null;
+      let aiTargetAim = { angle: Math.PI / 2, power: 0.72 };
+
+      let scale = 1;
+      let dpr = 1;
+
+      // ============================================================
+      // POSICIONAMENTO CLÁSSICO: PINOS RECUADOS E BOLAS ESPALHADAS
+      // ============================================================
+      function createBumpers() {
+        bumpers = [];
+        const addBumper = (x, y, color = 'cream') => {
+          bumpers.push({ x, y, r: BUMPER_RADIUS, pulse: 0, color });
+        };
+
+        // 2 pinos ao lado da caçapa superior (Amarela) - posição original proporcional
+        addBumper(CENTER_X - 41, POCKET_TOP.y + 8.5, 'yellow');
+        addBumper(CENTER_X + 41, POCKET_TOP.y + 8.5, 'yellow');
+
+        // 2 pinos ao lado da caçapa inferior (Vermelha) - posição original proporcional
+        addBumper(CENTER_X - 41, POCKET_BOTTOM.y - 8.5, 'red');
+        addBumper(CENTER_X + 41, POCKET_BOTTOM.y - 8.5, 'red');
+
+        // 8 pinos formando o diamante/cruz central clássico
+        const dx1 = 58;
+        const dy1 = 58;
+        const dx2 = 122;
+        const dy2 = 122;
+
+        addBumper(CENTER_X, CENTER_Y - dy1, 'cream');
+        addBumper(CENTER_X, CENTER_Y + dy1, 'cream');
+        addBumper(CENTER_X - dx1, CENTER_Y, 'cream');
+        addBumper(CENTER_X + dx1, CENTER_Y, 'cream');
+
+        addBumper(CENTER_X, CENTER_Y - dy2, 'cream');
+        addBumper(CENTER_X, CENTER_Y + dy2, 'cream');
+        addBumper(CENTER_X - dx2, CENTER_Y, 'cream');
+        addBumper(CENTER_X + dx2, CENTER_Y, 'cream');
+      }
+
+      function createBalls() {
+        balls = [];
+        const spacing = 82; // Bem espalhadas na largura útil da mesa (folga clara entre bolas)
+        const yellowLineY = POCKET_TOP.y + 42;    // Mais recuada na saída (superior)
+        const redLineY = POCKET_BOTTOM.y - 42;    // Mais recuada na saída (inferior)
+
+        // 5 bolas Amarelas alinhadas e espalhadas (superior)
+        for (let i = -2; i <= 2; i++) {
+          const x = CENTER_X + i * spacing;
+          const y = yellowLineY;
+          balls.push({
+            id: `y${i + 2}`,
+            color: 'yellow',
+            x,
+            y,
+            homeX: x,
+            homeY: y,
+            vx: 0,
+            vy: 0,
+            r: BALL_RADIUS,
+            isLead: i === 0,
+            inPocket: false,
+            sinking: null
+          });
+        }
+
+        // 5 bolas Vermelhas alinhadas e espalhadas (inferior)
+        for (let i = -2; i <= 2; i++) {
+          const x = CENTER_X + i * spacing;
+          const y = redLineY;
+          balls.push({
+            id: `r${i + 2}`,
+            color: 'red',
+            x,
+            y,
+            homeX: x,
+            homeY: y,
+            vx: 0,
+            vy: 0,
+            r: BALL_RADIUS,
+            isLead: i === 0,
+            inPocket: false,
+            sinking: null
+          });
+        }
+      }
+
+      function clearTimers() {
+        if (aiTimer) {
+          clearTimeout(aiTimer);
+          aiTimer = null;
+        }
+        countdownTimers.forEach(t => clearTimeout(t));
+        countdownTimers = [];
+      }
+
+      function showToast(msg, duration = 2600) {
+        if (toastTimer) clearTimeout(toastTimer);
+        toastBanner.textContent = msg;
+        toastBanner.classList.remove('hidden');
+        toastTimer = setTimeout(() => {
+          toastBanner.classList.add('hidden');
+        }, duration);
+      }
+
+      function startSimultaneousPhase(message) {
+        selectedBall = null;
+        aimVector = { x: 0, y: 0, dist: 0 };
+        activeTouches.clear();
+
+        const leadRed = balls.find(b => b.color === 'red' && b.isLead && !b.inPocket) || balls.find(b => b.color === 'red' && !b.inPocket);
+        const leadYellow = balls.find(b => b.color === 'yellow' && b.isLead && !b.inPocket) || balls.find(b => b.color === 'yellow' && !b.inPocket);
+
+        // Vermelho (embaixo, olhando para cima) sai apontando para a tabela da sua direita (+x)
+        // Amarelo (em cima, olhando para baixo) sai apontando para a tabela da sua direita (-x)
+        const redRightBankAngle = -Math.PI / 4;      // Nordeste (tabela direita do Vermelho)
+        const yellowRightBankAngle = (3 * Math.PI) / 4; // Sudoeste (tabela direita do Amarelo)
+
+        simultaneousAim = {
+          red: { ball: leadRed, angle: redRightBankAngle, power: 0.78 },
+          yellow: { ball: leadYellow, angle: yellowRightBankAngle, power: 0.78 }
+        };
+
+        if (vsAI) {
+          aiTargetAim = {
+            angle: yellowRightBankAngle + (Math.random() - 0.5) * 0.016,
+            power: 0.78 + (Math.random() - 0.5) * 0.025
+          };
+          lagControlsHint.innerHTML = isMobile
+            ? 'Arraste sua bola <span class="text-red-300 font-semibold">Vermelha</span> • Amarelo: <span class="text-amber-300 font-semibold">IA</span>'
+            : 'Vermelho: <span class="text-red-300 font-semibold">Mouse</span> • Amarelo: <span class="text-amber-300 font-semibold">IA</span>';
+        } else {
+          lagControlsHint.innerHTML = 'Vermelho: <span class="text-red-300 font-semibold">Mouse</span> • Amarelo: <span class="text-amber-300 font-semibold">Setas ←/→ mira, ↑/↓ força</span>';
+        }
+
+        lagConfirmBar.classList.remove('hidden');
+        countdownOverlay.classList.add('hidden');
+        gamePhase = 'lag_aim';
+        currentPlayer = 'red';
+        setEventLog(message || (isMobile ? 'Ajuste a mira e toque em Iniciar Saída' : 'Ajuste a mira e clique em Iniciar Saída (ou Espaço)'));
+        updateHUD();
+      }
+
+      function resetGame() {
+        clearTimers();
+        createBumpers();
+        createBalls();
+        particles = [];
+        floatingTexts = [];
+        turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+        winnerOverlay.classList.add('hidden');
+        startSimultaneousPhase('Saída Simultânea! Vermelho: mire sua bola inicial');
+        showToast('Saída Simultânea • Prepare sua mira!', 2200);
+      }
+
+      // ============================================================
+      // INTERFACE E HUD
+      // ============================================================
+      function setEventLog(msg) {
+        eventLogEl.textContent = msg;
+      }
+
+      function updateHUD() {
+        const redLeft = balls.filter(b => b.color === 'red' && !b.inPocket).length;
+        const yellowLeft = balls.filter(b => b.color === 'yellow' && !b.inPocket).length;
+
+        countRedEl.textContent = redLeft;
+        countYellowEl.textContent = yellowLeft;
+        labelYellowEl.textContent = vsAI ? 'Amarelo (IA)' : 'Amarelo';
+
+        const isLag = gamePhase.startsWith('lag_') || gamePhase === 'countdown';
+
+        cardRedEl.classList.toggle('turn-glow-red', isLag || (currentPlayer === 'red' && gamePhase !== 'gameover'));
+        cardYellowEl.classList.toggle('turn-glow-yellow', isLag || (currentPlayer === 'yellow' && gamePhase !== 'gameover'));
+
+        if (gamePhase === 'gameover') {
+          turnLabelEl.textContent = 'Partida encerrada';
+          turnDotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+        } else if (isLag) {
+          turnLabelEl.textContent = 'Saída Simultânea';
+          turnDotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0';
+        } else if (currentPlayer === 'red') {
+          turnLabelEl.textContent = 'Vez do Vermelho';
+          turnDotEl.className = 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse shrink-0';
+        } else {
+          turnLabelEl.textContent = vsAI ? 'Vez do Amarelo (IA)' : 'Vez do Amarelo';
+          turnDotEl.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0';
+        }
+      }
+
+      function spawnFloatingText(x, y, text, color = '#ffffff') {
+        floatingTexts.push({ x, y, text, color, life: 1.0, vy: -38 });
+      }
+
+      function spawnParticles(x, y, color, count = 10) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 40 + Math.random() * 140;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: 2 + Math.random() * 3,
+            color,
+            life: 0.6 + Math.random() * 0.35
+          });
+        }
+      }
+
+      // ============================================================
+      // CONTROLE DE MIRA SIMULTÂNEO (MOUSE + TECLADO + MULTI-TOUCH)
+      // ============================================================
+      function activeHumanColor() {
+        if (gamePhase === 'idle') {
+          if (vsAI && currentPlayer === 'yellow') return null;
+          return currentPlayer;
+        }
+        return null;
+      }
+
+      function isSimultaneousAiming() {
+        return gamePhase === 'lag_aim' || gamePhase === 'countdown';
+      }
+
+      function handlePointerDown(e) {
+        ensureAudio();
+        const pt = clientToLogical(e.clientX, e.clientY);
+
+        // Na saída simultânea (Mouse para Vermelho, e multi-touch para Amarelo no topo)
+        if (isSimultaneousAiming()) {
+          let targetColor = null;
+          if (e.pointerType === 'touch') {
+            targetColor = pt.y < CENTER_Y && !vsAI ? 'yellow' : 'red';
+          } else {
+            targetColor = 'red'; // No desktop, o mouse controla o Vermelho
+          }
+
+          const aimState = simultaneousAim[targetColor];
+          if (!aimState || !aimState.ball || aimState.ball.inPocket) return;
+
+          // Permite trocar a bola da linha se clicar diretamente em outra bola da mesma cor
+          for (const b of balls) {
+            if (b.inPocket || b.sinking || b.color !== targetColor) continue;
+            if (Math.hypot(b.x - pt.x, b.y - pt.y) < BALL_RADIUS + 20) {
+              aimState.ball = b;
+              break;
+            }
+          }
+
+          activeTouches.set(e.pointerId, { player: targetColor, ball: aimState.ball });
+          updateSimultaneousAimFromPoint(targetColor, pt);
+          canvas.setPointerCapture?.(e.pointerId);
+          return;
+        }
+
+        // Turnos alternados normais
+        const color = activeHumanColor();
+        if (!color) return;
+
+        let best = null;
+        let bestDist = BALL_RADIUS + 20;
+
+        for (const b of balls) {
+          if (b.inPocket || b.sinking || b.color !== color) continue;
+          const d = Math.hypot(b.x - pt.x, b.y - pt.y);
+          if (d < bestDist) {
+            bestDist = d;
+            best = b;
+          }
+        }
+
+        if (best) {
+          selectedBall = best;
+          aimVector = { x: 0, y: 0, dist: 0 };
+          canvas.setPointerCapture?.(e.pointerId);
+        }
+      }
+
+      function updateSimultaneousAimFromPoint(color, pt) {
+        const aimState = simultaneousAim[color];
+        if (!aimState || !aimState.ball) return;
+        const dx = aimState.ball.x - pt.x;
+        const dy = aimState.ball.y - pt.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 8) {
+          aimState.angle = Math.atan2(dy, dx);
+          aimState.power = Math.max(0.18, Math.min(1, dist / MAX_DRAG_DIST));
+        }
+      }
+
+      function handlePointerMove(e) {
+        const pt = clientToLogical(e.clientX, e.clientY);
+
+        if (isSimultaneousAiming() && activeTouches.has(e.pointerId)) {
+          const info = activeTouches.get(e.pointerId);
+          updateSimultaneousAimFromPoint(info.player, pt);
+          return;
+        }
+
+        if (!selectedBall) return;
+        const dx = selectedBall.x - pt.x;
+        const dy = selectedBall.y - pt.y;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(dist, MAX_DRAG_DIST);
+        if (dist > 0.001) {
+          aimVector = {
+            x: (dx / dist) * clamped,
+            y: (dy / dist) * clamped,
+            dist: clamped
+          };
+        } else {
+          aimVector = { x: 0, y: 0, dist: 0 };
+        }
+      }
+
+      function handlePointerUp(e) {
+        if (activeTouches.has(e.pointerId)) {
+          activeTouches.delete(e.pointerId);
+          canvas.releasePointerCapture?.(e.pointerId);
+          return;
+        }
+
+        if (!selectedBall) return;
+        canvas.releasePointerCapture?.(e.pointerId);
+
+        if (aimVector.dist < 10) {
+          selectedBall = null;
+          aimVector = { x: 0, y: 0, dist: 0 };
+          return;
+        }
+
+        const power01 = aimVector.dist / MAX_DRAG_DIST;
+        const speed = power01 * MAX_SHOT_SPEED;
+        const nx = aimVector.x / aimVector.dist;
+        const ny = aimVector.y / aimVector.dist;
+
+        if (gamePhase === 'idle') {
+          selectedBall.vx = nx * speed;
+          selectedBall.vy = ny * speed;
+          playCueSound(power01);
+          turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+          gamePhase = 'moving';
+        }
+
+        selectedBall = null;
+        aimVector = { x: 0, y: 0, dist: 0 };
+      }
+
+      // Controles de Teclado para o Jogador 2 (Amarelo) e Espaço para iniciar saída
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(key)) {
+          e.preventDefault();
+        }
+        keysPressed.add(key);
+
+        if (e.code === 'Space' && gamePhase === 'lag_aim') {
+          ensureAudio();
+          startCountdown();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keysPressed.delete(e.key.toLowerCase());
+      });
+
+      function updateSimultaneousControls(dt) {
+        if (!isSimultaneousAiming()) return;
+
+        // Jogador 2 (Amarelo) via Setas do Teclado no modo 2 Jogadores Local
+        if (!vsAI) {
+          const yAim = simultaneousAim.yellow;
+          const angleSpeed = 1.65;
+          const powerSpeed = 0.85;
+          if (keysPressed.has('arrowleft')) {
+            yAim.angle -= angleSpeed * dt;
+          }
+          if (keysPressed.has('arrowright')) {
+            yAim.angle += angleSpeed * dt;
+          }
+          if (keysPressed.has('arrowup')) {
+            yAim.power = Math.min(1, yAim.power + powerSpeed * dt);
+          }
+          if (keysPressed.has('arrowdown')) {
+            yAim.power = Math.max(0.18, yAim.power - powerSpeed * dt);
+          }
+        } else {
+          // IA ajusta suavemente a mira dela durante a saída / contagem regressiva
+          const yAim = simultaneousAim.yellow;
+          const diffAngle = aiTargetAim.angle - yAim.angle;
+          yAim.angle += diffAngle * Math.min(1, dt * 4.5);
+          yAim.power += (aiTargetAim.power - yAim.power) * Math.min(1, dt * 4.5);
+        }
+      }
+
+      btnStartSimultaneous.addEventListener('click', () => {
+        if (gamePhase !== 'lag_aim') return;
+        ensureAudio();
+        startCountdown();
+      });
+
+      canvas.addEventListener('pointerdown', handlePointerDown);
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+
+      // ============================================================
+      // CONTAGEM REGRESSIVA (3... 2... 1... JÁ!) E DISPARO SIMULTÂNEO
+      // ============================================================
+      function showCountdownStep(text, colorClass, isGo) {
+        countdownText.textContent = text;
+        countdownText.className = `text-7xl sm:text-8xl font-black tracking-tight drop-shadow-[0_10px_28px_rgba(0,0,0,0.85)] countdown-pop ${colorClass}`;
+        // Força reinício da animação CSS
+        void countdownText.offsetWidth;
+        playCountdownBeep(isGo);
+      }
+
+      function startCountdown() {
+        if (gamePhase !== 'lag_aim') return;
+        gamePhase = 'countdown';
+        lagConfirmBar.classList.add('hidden');
+        countdownOverlay.classList.remove('hidden');
+        setEventLog('Contagem iniciada! Microajustes liberados até o JÁ!');
+        updateHUD();
+
+        const steps = [
+          { t: 0, text: '5', color: 'text-white', go: false },
+          { t: 750, text: '4', color: 'text-white', go: false },
+          { t: 1500, text: '3', color: 'text-white', go: false },
+          { t: 2250, text: '2', color: 'text-amber-300', go: false },
+          { t: 3000, text: '1', color: 'text-red-400', go: false },
+          { t: 3750, text: 'JÁ!', color: 'text-emerald-400', go: true }
+        ];
+
+        steps.forEach(step => {
+          countdownTimers.push(setTimeout(() => {
+            showCountdownStep(step.text, step.color, step.go);
+            if (step.go) {
+              fireSimultaneousShots();
+            }
+          }, step.t));
+        });
+
+        countdownTimers.push(setTimeout(() => {
+          countdownOverlay.classList.add('hidden');
+        }, 4350));
+      }
+
+      function fireSimultaneousShots() {
+        turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+        activeTouches.clear();
+
+        const r = simultaneousAim.red;
+        const y = simultaneousAim.yellow;
+
+        if (r && r.ball && !r.ball.inPocket) {
+          const speed = r.power * MAX_SHOT_SPEED;
+          r.ball.vx = Math.cos(r.angle) * speed;
+          r.ball.vy = Math.sin(r.angle) * speed;
+        }
+        if (y && y.ball && !y.ball.inPocket) {
+          const speed = y.power * MAX_SHOT_SPEED;
+          y.ball.vx = Math.cos(y.angle) * speed;
+          y.ball.vy = Math.sin(y.angle) * speed;
+        }
+
+        const maxP = Math.max(r?.power || 0.5, y?.power || 0.5);
+        playCueSound(maxP);
+        gamePhase = 'lag_moving';
+        setEventLog('Saída simultânea disparada!');
+      }
+
+      // ============================================================
+      // REDIMENSIONAMENTO E CONVERSÃO DE COORDENADAS
+      // ============================================================
+      function resizeCanvas() {
+        const rect = tableContainer.getBoundingClientRect();
+        const availW = Math.max(200, rect.width - 8);
+        const availH = Math.max(300, rect.height - 8);
+        scale = Math.min(availW / LOGICAL_W, availH / LOGICAL_H);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        const cssW = Math.round(LOGICAL_W * scale);
+        const cssH = Math.round(LOGICAL_H * scale);
+
+        canvasWrapper.style.width = `${cssW}px`;
+        canvasWrapper.style.height = `${cssH}px`;
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+      }
+
+      function clientToLogical(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        let x = ((clientX - rect.left) / rect.width) * LOGICAL_W;
+        let y = ((clientY - rect.top) / rect.height) * LOGICAL_H;
+        if (isTableFlipped()) {
+          x = LOGICAL_W - x;
+          y = LOGICAL_H - y;
+        }
+        return { x, y };
+      }
+
+      function isTableFlipped() {
+        return !vsAI &&
+          !gamePhase.startsWith('lag_') &&
+          gamePhase !== 'countdown' &&
+          currentPlayer === 'yellow';
+      }
+
+      // ============================================================
+      // INTELIGÊNCIA ARTIFICIAL (AMARELO)
+      // ============================================================
+      function isPathClear(fromX, fromY, toX, toY, ignoreA = null, ignoreB = null, margin = 3) {
+        const dx = toX - fromX;
+        const dy = toY - fromY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 1) return true;
+        const dirX = dx / dist;
+        const dirY = dy / dist;
+
+        for (const bmp of bumpers) {
+          const vx = bmp.x - fromX;
+          const vy = bmp.y - fromY;
+          const proj = vx * dirX + vy * dirY;
+          if (proj > 0 && proj < dist) {
+            const perp = Math.abs(vx * -dirY + vy * dirX);
+            if (perp < BALL_RADIUS + bmp.r + margin) return false;
+          }
+        }
+
+        for (const other of balls) {
+          if (other === ignoreA || other === ignoreB || other.inPocket || other.sinking) continue;
+          const vx = other.x - fromX;
+          const vy = other.y - fromY;
+          const proj = vx * dirX + vy * dirY;
+          if (proj > 0 && proj < dist) {
+            const perp = Math.abs(vx * -dirY + vy * dirX);
+            if (perp < BALL_RADIUS + other.r + margin - 1) return false;
+          }
+        }
+
+        return true;
+      }
+
+      function computeAIShot(aiColor) {
+        const oppColor = aiColor === 'yellow' ? 'red' : 'yellow';
+        const targetPocket = aiColor === 'yellow' ? POCKET_BOTTOM : POCKET_TOP;
+        const oppPocket = aiColor === 'yellow' ? POCKET_TOP : POCKET_BOTTOM;
+
+        const myBalls = balls.filter(b => b.color === aiColor && !b.inPocket && !b.sinking);
+        const oppBalls = balls.filter(b => b.color === oppColor && !b.inPocket && !b.sinking);
+        if (myBalls.length === 0) return null;
+
+        // 1) Avalia o melhor tiro ofensivo (tentar encaçapar a própria bola)
+        let bestOffense = null;
+        for (const b of myBalls) {
+          const dx = targetPocket.x - b.x;
+          const dy = targetPocket.y - b.y;
+          const dist = Math.hypot(dx, dy);
+          const angleToPocket = Math.atan2(dy, dx);
+          const clear = isPathClear(b.x, b.y, targetPocket.x, targetPocket.y, b, null, 3);
+
+          // Probabilidade estimada de encaçapar a própria bola (0 a 1)
+          let chance = clear ? Math.max(0.15, 1 - dist / 760) : Math.max(0.05, 0.25 - dist / 2200);
+          if (clear && Math.abs(b.x - targetPocket.x) > 140) chance *= 0.85;
+
+          const chosenAngle = clear ? angleToPocket : angleToPocket + (b.x < CENTER_X ? -0.32 : 0.32);
+          const speed = Math.min(MAX_SHOT_SPEED * 0.9, Math.max(430, dist * 1.32 + 160));
+
+          if (!bestOffense || chance > bestOffense.chance) {
+            bestOffense = {
+              ball: b,
+              angle: chosenAngle,
+              speed,
+              chance,
+              clear
+            };
+          }
+        }
+
+        // 2) Avalia o melhor tiro defensivo (acertar a bola adversária que ameaça a caçapa)
+        let bestDefense = null;
+        for (const ob of oppBalls) {
+          const distToOppPocket = Math.hypot(oppPocket.x - ob.x, oppPocket.y - ob.y);
+          const oppClearToPocket = isPathClear(ob.x, ob.y, oppPocket.x, oppPocket.y, ob, null, 2);
+
+          // Quanto mais perto e desimpedida a bola adversária estiver, maior a ameaça (postura defensiva 4/5)
+          let threat = oppClearToPocket
+            ? Math.max(0, 1 - distToOppPocket / 760)
+            : Math.max(0, 0.58 - distToOppPocket / 950);
+
+          if (threat < 0.15) continue;
+
+          for (const mb of myBalls) {
+            const dx = ob.x - mb.x;
+            const dy = ob.y - mb.y;
+            const hitDist = Math.hypot(dx, dy);
+            if (hitDist < 1) continue;
+            const clearToHit = isPathClear(mb.x, mb.y, ob.x, ob.y, mb, ob, 2);
+            if (!clearToHit) continue;
+
+            // Direção do impacto sobre a bola adversária
+            const hitDirX = dx / hitDist;
+            const hitDirY = dy / hitDist;
+
+            // Direção da bola adversária até a caçapa em que o adversário pontua
+            const toOppPocketX = (oppPocket.x - ob.x) / Math.max(1, distToOppPocket);
+            const toOppPocketY = (oppPocket.y - ob.y) / Math.max(1, distToOppPocket);
+
+            // Produto escalar: > 0 empurra na direção da caçapa adversária (suicida!)
+            // ~ 0 empurra de lado (lateral); < 0 afasta da caçapa adversária
+            const towardOppPocket = hitDirX * toOppPocketX + hitDirY * toOppPocketY;
+
+            // Proíbe qualquer tacada que empurre a bola inimiga para a caçapa dela
+            if (towardOppPocket > 0.05) continue;
+
+            // Bônus alto para bolas laterais (towardOppPocket perto de 0) e frontais (< 0)
+            const safetyScore = (1 - towardOppPocket) * 1.1;
+
+            // Penaliza se a própria bola da IA estiver muito longe
+            const score = threat * 1.6 + safetyScore - hitDist / 1200;
+            if (!bestDefense || score > bestDefense.score) {
+              bestDefense = {
+                ball: mb,
+                targetBall: ob,
+                angle: Math.atan2(dy, dx),
+                speed: Math.min(MAX_SHOT_SPEED * 0.9, Math.max(540, hitDist * 1.65 + 260)),
+                score,
+                threat
+              };
+            }
+          }
+        }
+
+        // Postura defensiva 4/5: só prioriza o ataque direto quando a chance for MUITO alta (>= 0.78)
+        const highChanceToScore = bestOffense && bestOffense.clear && bestOffense.chance >= 0.78;
+        const chosen = (!highChanceToScore && bestDefense) ? bestDefense : bestOffense;
+
+        // Precisão 4/5: variação mínima de ângulo e força
+        const isDefense = chosen === bestDefense;
+        const jitter = (Math.random() - 0.5) * (isDefense ? 0.018 : 0.024);
+        const finalAngle = chosen.angle + jitter;
+        const finalSpeed = chosen.speed * (0.985 + Math.random() * 0.03);
+        const nx = Math.cos(finalAngle);
+        const ny = Math.sin(finalAngle);
+
+        return {
+          ball: chosen.ball,
+          vx: nx * finalSpeed,
+          vy: ny * finalSpeed,
+          nx,
+          ny,
+          power01: Math.min(1, finalSpeed / MAX_SHOT_SPEED),
+          isDefense
+        };
+      }
+
+      function scheduleAI() {
+        if (gamePhase === 'gameover') return;
+        gamePhase = 'ai_thinking';
+        setEventLog('Computador (Amarelo) está avaliando a mesa...');
+        updateHUD();
+
+        aiTimer = setTimeout(() => {
+          if (gamePhase !== 'ai_thinking') return;
+          const shot = computeAIShot('yellow');
+          if (!shot) return;
+          shot.ball.vx = shot.vx;
+          shot.ball.vy = shot.vy;
+          playCueSound(shot.power01);
+          turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+          setEventLog(shot.isDefense ? 'IA jogou na defesa para afastar sua bola!' : 'IA tentou encaçapar!');
+          gamePhase = 'moving';
+        }, 850);
+      }
+
+      // ============================================================
+      // MOTOR FÍSICO COM SUB-STEPS
+      // ============================================================
+      function respawnBall(ball) {
+        let tx = ball.homeX;
+        let ty = ball.homeY;
+        const isClear = (x, y) => {
+          for (const other of balls) {
+            if (other === ball || other.inPocket || other.sinking) continue;
+            if (Math.hypot(other.x - x, other.y - y) < ball.r + other.r + 4) return false;
+          }
+          for (const bmp of bumpers) {
+            if (Math.hypot(bmp.x - x, bmp.y - y) < ball.r + bmp.r + 4) return false;
+          }
+          return true;
+        };
+
+        if (!isClear(tx, ty)) {
+          outer: for (let radius = 20; radius <= 140; radius += 18) {
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+              const cx = Math.max(PLAY_X + ball.r + 4, Math.min(PLAY_X + PLAY_W - ball.r - 4, ball.homeX + Math.cos(a) * radius));
+              const cy = Math.max(PLAY_Y + ball.r + 4, Math.min(PLAY_Y + PLAY_H - ball.r - 4, ball.homeY + Math.sin(a) * radius));
+              if (isClear(cx, cy)) {
+                tx = cx;
+                ty = cy;
+                break outer;
+              }
+            }
+          }
+        }
+
+        ball.x = tx;
+        ball.y = ty;
+        ball.vx = 0;
+        ball.vy = 0;
+        ball.inPocket = false;
+        ball.sinking = null;
+        spawnParticles(tx, ty, ball.color === 'red' ? '#f87171' : '#fbbf24', 12);
+      }
+
+      function handlePocketEntry(ball, pocket) {
+        ball.vx = 0;
+        ball.vy = 0;
+        const isOwnGoalPocket = (ball.color !== pocket.owner); // Encaçapar na caçapa ADVERSÁRIA!
+        ball.sinking = {
+          pocketX: pocket.x,
+          pocketY: pocket.y,
+          progress: 0,
+          isGood: isOwnGoalPocket,
+          pocketOwner: pocket.owner
+        };
+
+        if (isOwnGoalPocket) {
+          playPocketSound(true);
+          spawnParticles(pocket.x, pocket.y, ball.color === 'red' ? '#f87171' : '#fbbf24', 18);
+          spawnFloatingText(pocket.x, pocket.y - 16, 'GOL! +1', '#34d399');
+          if (ball.color === 'red') turnEvents.scoredRed = true;
+          if (ball.color === 'yellow') turnEvents.scoredYellow = true;
+          if (ball.color === currentPlayer) {
+            turnEvents.scoredOwn = true;
+            setEventLog(`Bola ${ball.color === 'red' ? 'Vermelha' : 'Amarela'} encaçapada!`);
+          }
+        } else {
+          playPocketSound(false);
+          spawnFloatingText(pocket.x, pocket.y - 16, 'CONTRA!', '#fb7185');
+          if (ball.color === currentPlayer) {
+            turnEvents.foulOwnPocket = true;
+          }
+          setEventLog('Própria caçapa! Bola voltou ao início.');
+        }
+      }
+
+      function stepPhysics(dt) {
+        for (const bmp of bumpers) {
+          if (bmp.pulse > 0) bmp.pulse = Math.max(0, bmp.pulse - dt * 5);
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.94;
+          p.vy *= 0.94;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const t = floatingTexts[i];
+          t.y += t.vy * dt;
+          t.life -= dt * 1.1;
+          if (t.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        let anySinking = false;
+        for (const b of balls) {
+          if (b.sinking) {
+            anySinking = true;
+            b.sinking.progress += dt * 3.8;
+            b.x += (b.sinking.pocketX - b.x) * 0.25;
+            b.y += (b.sinking.pocketY - b.y) * 0.25;
+            if (b.sinking.progress >= 1) {
+              if (b.sinking.isGood) {
+                b.inPocket = true;
+                b.sinking = null;
+              } else {
+                respawnBall(b);
+              }
+              updateHUD();
+            }
+          }
+        }
+
+        if (gamePhase !== 'moving' && gamePhase !== 'lag_moving') return;
+
+        const subDt = dt / SUBSTEPS;
+        const dragFactor = Math.exp(-FRICTION_PER_SECOND * subDt);
+
+        for (let s = 0; s < SUBSTEPS; s++) {
+          for (const b of balls) {
+            if (b.inPocket || b.sinking) continue;
+            b.x += b.vx * subDt;
+            b.y += b.vy * subDt;
+            b.vx *= dragFactor;
+            b.vy *= dragFactor;
+
+            if (b.x - b.r < PLAY_X) {
+              b.x = PLAY_X + b.r;
+              const imp = Math.abs(b.vx);
+              b.vx = Math.abs(b.vx) * WALL_RESTITUTION;
+              if (s === 0 && imp > 45) playWallSound(imp);
+            } else if (b.x + b.r > PLAY_X + PLAY_W) {
+              b.x = PLAY_X + PLAY_W - b.r;
+              const imp = Math.abs(b.vx);
+              b.vx = -Math.abs(b.vx) * WALL_RESTITUTION;
+              if (s === 0 && imp > 45) playWallSound(imp);
+            }
+
+            if (b.y - b.r < PLAY_Y) {
+              b.y = PLAY_Y + b.r;
+              const imp = Math.abs(b.vy);
+              b.vy = Math.abs(b.vy) * WALL_RESTITUTION;
+              if (s === 0 && imp > 45) playWallSound(imp);
+            } else if (b.y + b.r > PLAY_Y + PLAY_H) {
+              b.y = PLAY_Y + PLAY_H - b.r;
+              const imp = Math.abs(b.vy);
+              b.vy = -Math.abs(b.vy) * WALL_RESTITUTION;
+              if (s === 0 && imp > 45) playWallSound(imp);
+            }
+
+            for (const pocket of [POCKET_TOP, POCKET_BOTTOM]) {
+              const pd = Math.hypot(b.x - pocket.x, b.y - pocket.y);
+              if (pd < POCKET_RADIUS - 2) {
+                handlePocketEntry(b, pocket);
+                break;
+              }
+            }
+          }
+
+          for (const b of balls) {
+            if (b.inPocket || b.sinking) continue;
+            for (const bmp of bumpers) {
+              const dx = b.x - bmp.x;
+              const dy = b.y - bmp.y;
+              const dist = Math.hypot(dx, dy);
+              const minDist = b.r + bmp.r;
+              if (dist < minDist && dist > 0.0001) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                b.x = bmp.x + nx * minDist;
+                b.y = bmp.y + ny * minDist;
+
+                const vn = b.vx * nx + b.vy * ny;
+                if (vn < 0) {
+                  const impulse = -(1 + BUMPER_RESTITUTION) * vn;
+                  b.vx += impulse * nx;
+                  b.vy += impulse * ny;
+
+                  const spd = Math.hypot(b.vx, b.vy);
+                  if (spd > BUMPER_MAX_BOUNCE) {
+                    b.vx = (b.vx / spd) * BUMPER_MAX_BOUNCE;
+                    b.vy = (b.vy / spd) * BUMPER_MAX_BOUNCE;
+                  }
+
+                  bmp.pulse = 1.0;
+                  if (Math.abs(vn) > 35) playBumperSound(Math.abs(vn));
+                }
+              }
+            }
+          }
+
+          for (let i = 0; i < balls.length; i++) {
+            const a = balls[i];
+            if (a.inPocket || a.sinking) continue;
+            for (let j = i + 1; j < balls.length; j++) {
+              const b = balls[j];
+              if (b.inPocket || b.sinking) continue;
+
+              const dx = b.x - a.x;
+              const dy = b.y - a.y;
+              const dist = Math.hypot(dx, dy);
+              const minDist = a.r + b.r;
+              if (dist < minDist && dist > 0.0001) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const overlap = (minDist - dist) * 0.5;
+                a.x -= nx * overlap;
+                a.y -= ny * overlap;
+                b.x += nx * overlap;
+                b.y += ny * overlap;
+
+                const rvx = b.vx - a.vx;
+                const rvy = b.vy - a.vy;
+                const velAlongNormal = rvx * nx + rvy * ny;
+                if (velAlongNormal < 0) {
+                  const impulse = -(1 + BALL_RESTITUTION) * velAlongNormal * 0.5;
+                  a.vx -= impulse * nx;
+                  a.vy -= impulse * ny;
+                  b.vx += impulse * nx;
+                  b.vy += impulse * ny;
+
+                  if (Math.abs(velAlongNormal) > 30) playBallHitSound(Math.abs(velAlongNormal));
+                }
+              }
+            }
+          }
+        }
+
+        let anyMoving = anySinking;
+        for (const b of balls) {
+          if (b.inPocket || b.sinking) continue;
+          const spd = Math.hypot(b.vx, b.vy);
+          if (spd < MIN_SPEED_STOP) {
+            b.vx = 0;
+            b.vy = 0;
+          } else {
+            anyMoving = true;
+          }
+        }
+
+        if (!anyMoving) {
+          if (gamePhase === 'lag_moving') {
+            finishSimultaneousBreak();
+          } else {
+            finishTurn();
+          }
+        }
+      }
+
+      function finishSimultaneousBreak() {
+        if (checkWinner()) return;
+
+        // Se ambos encaçaparam na saída simultânea, repete a saída simultânea
+        if (turnEvents.scoredRed && turnEvents.scoredYellow) {
+          showToast('Ambos encaçaparam! Nova saída simultânea!', 2800);
+          startSimultaneousPhase('Ambos pontuaram! Repetindo a Saída Simultânea');
+          return;
+        }
+
+        // Se apenas Vermelho encaçapou
+        if (turnEvents.scoredRed) {
+          currentPlayer = 'red';
+          gamePhase = 'idle';
+          showToast('Vermelho encaçapou na saída e continua!', 2600);
+          setEventLog('Vermelho pontuou na saída e joga novamente');
+          updateHUD();
+          return;
+        }
+
+        // Se apenas Amarelo encaçapou
+        if (turnEvents.scoredYellow) {
+          currentPlayer = 'yellow';
+          gamePhase = 'idle';
+          showToast('Amarelo encaçapou na saída e continua!', 2600);
+          setEventLog(vsAI ? 'Amarelo (IA) pontuou na saída!' : 'Amarelo pontuou na saída e joga novamente');
+          updateHUD();
+          if (vsAI) scheduleAI();
+          return;
+        }
+
+        // Regra clássica de desempate por proximidade da caçapa adversária
+        const minDistToPocket = (color, pocket) => {
+          let min = Infinity;
+          for (const b of balls) {
+            if (b.color !== color || b.inPocket) continue;
+            const d = Math.hypot(b.x - pocket.x, b.y - pocket.y);
+            if (d < min) min = d;
+          }
+          return min;
+        };
+
+        const redBestDist = minDistToPocket('red', POCKET_TOP);
+        const yellowBestDist = minDistToPocket('yellow', POCKET_BOTTOM);
+
+        if (redBestDist <= yellowBestDist) {
+          currentPlayer = 'red';
+          gamePhase = 'idle';
+          showToast('Desempate: Vermelho ficou mais perto e começa!', 2800);
+          setEventLog('Vermelho mais perto da caçapa adversária — sua vez!');
+          updateHUD();
+        } else {
+          currentPlayer = 'yellow';
+          gamePhase = 'idle';
+          showToast('Desempate: Amarelo ficou mais perto e começa!', 2800);
+          setEventLog(vsAI ? 'Amarelo (IA) mais perto da caçapa — vez da IA!' : 'Amarelo mais perto da caçapa — sua vez!');
+          updateHUD();
+          if (vsAI) scheduleAI();
+        }
+      }
+
+      function checkWinner() {
+        const redLeft = balls.filter(b => b.color === 'red' && !b.inPocket).length;
+        const yellowLeft = balls.filter(b => b.color === 'yellow' && !b.inPocket).length;
+
+        if (yellowLeft === 0 || redLeft === 0) {
+          gamePhase = 'gameover';
+          const winner = redLeft === 0 ? 'red' : 'yellow';
+          if (winner === 'red') {
+            winnerBadge.style.background = 'linear-gradient(135deg, #f87171, #991b1b)';
+            winnerTitle.textContent = 'Vermelho Venceu!';
+            winnerSubtitle.textContent = 'Todas as 5 bolas vermelhas foram encaçapadas na caçapa amarela!';
+          } else {
+            winnerBadge.style.background = 'linear-gradient(135deg, #fde047, #d97706)';
+            winnerTitle.textContent = vsAI ? 'Computador Venceu!' : 'Amarelo Venceu!';
+            winnerSubtitle.textContent = 'Todas as 5 bolas amarelas foram encaçapadas na caçapa vermelha!';
+          }
+          winnerOverlay.classList.remove('hidden');
+          updateHUD();
+          return true;
+        }
+        return false;
+      }
+
+      function finishTurn() {
+        if (checkWinner()) return;
+
+        if (turnEvents.scoredOwn && !turnEvents.foulOwnPocket) {
+          gamePhase = 'idle';
+          setEventLog(`${currentPlayer === 'red' ? 'Vermelho' : (vsAI ? 'Amarelo (IA)' : 'Amarelo')} pontuou e continua jogando!`);
+          updateHUD();
+          if (vsAI && currentPlayer === 'yellow') {
+            scheduleAI();
+          }
+        } else {
+          currentPlayer = currentPlayer === 'red' ? 'yellow' : 'red';
+          gamePhase = 'idle';
+          setEventLog(`Turno do ${currentPlayer === 'red' ? 'Vermelho' : (vsAI ? 'Amarelo (IA)' : 'Amarelo')}`);
+          updateHUD();
+          if (vsAI && currentPlayer === 'yellow') {
+            scheduleAI();
+          }
+        }
+      }
+
+      // ============================================================
+      // RENDERIZAÇÃO
+      // ============================================================
+      function drawRoundedRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      }
+
+      function drawTable() {
+        const woodGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, LOGICAL_H);
+        woodGrad.addColorStop(0, '#4a2b18');
+        woodGrad.addColorStop(0.5, '#2f1a0e');
+        woodGrad.addColorStop(1, '#3e2313');
+        ctx.fillStyle = woodGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        ctx.strokeStyle = 'rgba(217, 169, 98, 0.28)';
+        ctx.lineWidth = 2;
+        drawRoundedRect(10, 10, LOGICAL_W - 20, LOGICAL_H - 20, 16);
+        ctx.stroke();
+
+        ctx.save();
+        drawRoundedRect(PLAY_X, PLAY_Y, PLAY_W, PLAY_H, 10);
+        ctx.clip();
+
+        ctx.fillStyle = feltPattern || '#0d6e47';
+        ctx.fillRect(PLAY_X, PLAY_Y, PLAY_W, PLAY_H);
+
+        const lightGrad = ctx.createRadialGradient(CENTER_X, CENTER_Y, 40, CENTER_X, CENTER_Y, PLAY_H * 0.65);
+        lightGrad.addColorStop(0, 'rgba(34, 197, 128, 0.14)');
+        lightGrad.addColorStop(0.7, 'rgba(0, 0, 0, 0.05)');
+        lightGrad.addColorStop(1, 'rgba(0, 0, 0, 0.34)');
+        ctx.fillStyle = lightGrad;
+        ctx.fillRect(PLAY_X, PLAY_Y, PLAY_W, PLAY_H);
+
+        // Linhas sutis marcando o alinhamento inicial lado a lado
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(CENTER_X - 115, POCKET_TOP.y + 42);
+        ctx.lineTo(CENTER_X + 115, POCKET_TOP.y + 42);
+        ctx.moveTo(CENTER_X - 115, POCKET_BOTTOM.y - 42);
+        ctx.lineTo(CENTER_X + 115, POCKET_BOTTOM.y - 42);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.lineWidth = 10;
+        drawRoundedRect(PLAY_X, PLAY_Y, PLAY_W, PLAY_H, 10);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawPocket(pocket) {
+        const isYellow = pocket.owner === 'yellow';
+        ctx.beginPath();
+        ctx.arc(pocket.x, pocket.y, POCKET_RADIUS + 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = isYellow ? 'rgba(245, 158, 11, 0.55)' : 'rgba(220, 38, 38, 0.55)';
+        ctx.fill();
+
+        const pg = ctx.createRadialGradient(pocket.x, pocket.y - 3, 2, pocket.x, pocket.y, POCKET_RADIUS);
+        pg.addColorStop(0, '#020202');
+        pg.addColorStop(0.75, '#0b0b0b');
+        pg.addColorStop(1, '#1c1c1c');
+        ctx.beginPath();
+        ctx.arc(pocket.x, pocket.y, POCKET_RADIUS, 0, Math.PI * 2);
+        ctx.fillStyle = pg;
+        ctx.fill();
+
+        ctx.save();
+        const flipped = isTableFlipped();
+        ctx.fillStyle = isYellow ? 'rgba(248, 113, 113, 0.55)' : 'rgba(251, 191, 36, 0.55)';
+        ctx.font = '700 9px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        const label = isYellow ? 'ALVO VERMELHO' : 'ALVO AMARELO';
+        const labelY = isYellow ? pocket.y - POCKET_RADIUS - 9 : pocket.y + POCKET_RADIUS + 15;
+        if (flipped) {
+          ctx.translate(pocket.x, labelY);
+          ctx.rotate(Math.PI);
+          ctx.fillText(label, 0, 3);
+        } else {
+          ctx.fillText(label, pocket.x, labelY);
+        }
+        ctx.restore();
+      }
+
+      function drawBumper(bmp) {
+        const pulseScale = 1 + bmp.pulse * 0.14;
+        const r = bmp.r * pulseScale;
+
+        ctx.beginPath();
+        ctx.arc(bmp.x + 2, bmp.y + 4, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(bmp.x, bmp.y, r, 0, Math.PI * 2);
+        if (bmp.color === 'red') ctx.fillStyle = '#dc2626';
+        else if (bmp.color === 'yellow') ctx.fillStyle = '#d97706';
+        else ctx.fillStyle = '#e5e7eb';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.stroke();
+
+        const innerGrad = ctx.createRadialGradient(bmp.x - 3, bmp.y - 3, 1, bmp.x, bmp.y, r * 0.72);
+        innerGrad.addColorStop(0, '#ffffff');
+        innerGrad.addColorStop(0.55, '#cbd5e1');
+        innerGrad.addColorStop(1, '#475569');
+        ctx.beginPath();
+        ctx.arc(bmp.x, bmp.y, r * 0.65, 0, Math.PI * 2);
+        ctx.fillStyle = innerGrad;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(bmp.x, bmp.y, r * 0.24, 0, Math.PI * 2);
+        ctx.fillStyle = '#1e293b';
+        ctx.fill();
+      }
+
+      function drawBall(b) {
+        if (b.inPocket) return;
+        const shrink = b.sinking ? Math.max(0.15, 1 - b.sinking.progress * 0.85) : 1;
+        const r = b.r * shrink;
+
+        ctx.save();
+        if (!b.sinking) {
+          ctx.beginPath();
+          ctx.arc(b.x + 2, b.y + 3.5, r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+          ctx.fill();
+        }
+
+        const g = ctx.createRadialGradient(b.x - r * 0.34, b.y - r * 0.36, r * 0.12, b.x, b.y, r);
+        if (b.color === 'red') {
+          g.addColorStop(0, '#ff9a9a');
+          g.addColorStop(0.32, '#ef4444');
+          g.addColorStop(0.85, '#b91c1c');
+          g.addColorStop(1, '#7f1d1d');
+        } else {
+          g.addColorStop(0, '#fef9c3');
+          g.addColorStop(0.35, '#facc15');
+          g.addColorStop(0.85, '#d97706');
+          g.addColorStop(1, '#92400e');
+        }
+
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = g;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.ellipse(b.x - r * 0.28, b.y - r * 0.32, r * 0.28, r * 0.15, -0.65, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fill();
+
+        const humanColor = activeHumanColor();
+        if (humanColor && b.color === humanColor && !selectedBall) {
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, r + 3, 0, Math.PI * 2);
+          ctx.strokeStyle = humanColor === 'red' ? 'rgba(248, 113, 113, 0.38)' : 'rgba(253, 224, 71, 0.38)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawCueVisual(ball, angle, power01, colorKey) {
+        if (!ball || ball.inPocket) return;
+        const nx = Math.cos(angle);
+        const ny = Math.sin(angle);
+        const hue = Math.round(130 - power01 * 125);
+        const powerColor = `hsl(${hue}, 90%, 58%)`;
+
+        const guideLen = 85 + power01 * 185;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([7, 8]);
+        ctx.moveTo(ball.x, ball.y);
+        ctx.lineTo(ball.x + nx * guideLen, ball.y + ny * guideLen);
+        ctx.strokeStyle = colorKey === 'red' ? 'rgba(255, 220, 220, 0.72)' : 'rgba(255, 244, 180, 0.72)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = colorKey === 'red' ? '#f87171' : '#fbbf24';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        const pullOffset = ball.r + 12 + (power01 * MAX_DRAG_DIST) * 0.45;
+        const cueLen = 155;
+        const tipX = ball.x - nx * pullOffset;
+        const tipY = ball.y - ny * pullOffset;
+        const endX = tipX - nx * cueLen;
+        const endY = tipY - ny * cueLen;
+
+        ctx.beginPath();
+        ctx.moveTo(tipX + 3, tipY + 4);
+        ctx.lineTo(endX + 3, endY + 4);
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.lineWidth = 8.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        const cueGrad = ctx.createLinearGradient(tipX, tipY, endX, endY);
+        cueGrad.addColorStop(0, '#f8fafc');
+        cueGrad.addColorStop(0.06, colorKey === 'red' ? '#fca5a5' : '#fde68a');
+        cueGrad.addColorStop(0.65, colorKey === 'red' ? '#991b1b' : '#b45309');
+        cueGrad.addColorStop(1, '#3b1506');
+
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(endX, endY);
+        ctx.strokeStyle = cueGrad;
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Barra de força discreta próxima da bola
+        const barW = 46;
+        const barH = 6;
+        const bx = ball.x - barW / 2;
+        const by = colorKey === 'red' ? ball.y + ball.r + 14 : ball.y - ball.r - 20;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        drawRoundedRect(bx, by, barW, barH, 3);
+        ctx.fill();
+        ctx.fillStyle = powerColor;
+        drawRoundedRect(bx, by, Math.max(4, barW * power01), barH, 3);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawAimAndCue() {
+        // Na saída simultânea (e durante a contagem regressiva), ambos os tacos ficam visíveis ao mesmo tempo!
+        if (isSimultaneousAiming()) {
+          drawCueVisual(simultaneousAim.red.ball, simultaneousAim.red.angle, simultaneousAim.red.power, 'red');
+          drawCueVisual(simultaneousAim.yellow.ball, simultaneousAim.yellow.angle, simultaneousAim.yellow.power, 'yellow');
+          return;
+        }
+
+        if (!selectedBall || aimVector.dist < 6) return;
+        const angle = Math.atan2(aimVector.y, aimVector.x);
+        const power01 = Math.min(1, aimVector.dist / MAX_DRAG_DIST);
+        drawCueVisual(selectedBall, angle, power01, selectedBall.color);
+      }
+
+      function drawEffects() {
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const flipped = isTableFlipped();
+        for (const t of floatingTexts) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, t.life);
+          ctx.font = '800 14px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          if (flipped) {
+            ctx.translate(t.x, t.y);
+            ctx.rotate(Math.PI);
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.fillText(t.text, 1, 1);
+            ctx.fillStyle = t.color;
+            ctx.fillText(t.text, 0, 0);
+          } else {
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.fillText(t.text, t.x + 1, t.y + 1);
+            ctx.fillStyle = t.color;
+            ctx.fillText(t.text, t.x, t.y);
+          }
+          ctx.restore();
+        }
+      }
+
+      function render() {
+        ctx.save();
+        ctx.scale(scale * dpr, scale * dpr);
+
+        if (isTableFlipped()) {
+          ctx.translate(LOGICAL_W / 2, LOGICAL_H / 2);
+          ctx.rotate(Math.PI);
+          ctx.translate(-LOGICAL_W / 2, -LOGICAL_H / 2);
+        }
+
+        drawTable();
+        drawPocket(POCKET_TOP);
+        drawPocket(POCKET_BOTTOM);
+        for (const bmp of bumpers) drawBumper(bmp);
+        for (const b of balls) drawBall(b);
+        drawAimAndCue();
+        drawEffects();
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // LOOP PRINCIPAL
+      // ============================================================
+      let lastTime = 0;
+      function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        updateSimultaneousControls(dt);
+        stepPhysics(dt);
+        render();
+        requestAnimationFrame(gameLoop);
+      }
+
+      // ============================================================
+      // BOTÕES E MODAIS
+      // ============================================================
+      btnMode.addEventListener('click', () => {
+        vsAI = !vsAI;
+        if (vsAI) {
+          modeIcon.textContent = '🤖';
+          modeText.textContent = 'Modo: vs IA';
+          btnMode.classList.add('btn-active');
+        } else {
+          modeIcon.textContent = '👥';
+          modeText.textContent = 'Modo: 2 Jogadores';
+          btnMode.classList.remove('btn-active');
+        }
+        resetGame();
+      });
+
+      btnSound.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        if (soundEnabled) {
+          soundIcon.textContent = '🔊';
+          soundText.textContent = 'Som: Ligado';
+          btnSound.classList.add('btn-active');
+          ensureAudio();
+        } else {
+          soundIcon.textContent = '🔇';
+          soundText.textContent = 'Som: Desligado';
+          btnSound.classList.remove('btn-active');
+        }
+      });
+
+      btnRestart.addEventListener('click', resetGame);
+      btnPlayAgain.addEventListener('click', resetGame);
+
+      const openRules = () => rulesModal.classList.remove('hidden');
+      const closeRules = () => rulesModal.classList.add('hidden');
+      btnRules.addEventListener('click', openRules);
+      btnCloseRules.addEventListener('click', closeRules);
+      btnOkRules.addEventListener('click', closeRules);
+      rulesModal.addEventListener('click', (e) => {
+        if (e.target === rulesModal) closeRules();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      window.onload = function () {
+        if (isMobile) {
+          vsAI = true;
+          btnMode.classList.add('hidden');
+          rules2pItem.classList.add('hidden');
+          rulesMobileItem.classList.remove('hidden');
+          rulesSpaceKey.parentElement.innerHTML = 'Toque em <strong>Iniciar Saída</strong>: você ainda pode fazer microajustes até o instante exato do <strong>JÁ!</strong>';
+        }
+        buildFeltPattern();
+        resizeCanvas();
+        resetGame();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
