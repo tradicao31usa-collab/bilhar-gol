@@ -1500,11 +1500,13 @@
 
           if (anyDisaster || !nominalSuccess || maxOppAdvance > 35) continue;
 
+          const shotDist = Math.hypot(targetPocket.x - cand.ball.x, targetPocket.y - cand.ball.y);
           const realChance = cleanSuccess / verifyPerturbations.length;
           const rankScore =
             realChance * 100 +
             (totalOwnScored / verifyPerturbations.length) * 12 +
-            (cand.shotType === 'direct' ? 6 : cand.shotType === 'bank' ? 3 : 1) -
+            (cand.shotType === 'direct' ? 10 : cand.shotType === 'bank' ? 4 : 1) -
+            (shotDist / 110) -
             maxOppAdvance * 0.2;
 
           if (!bestOffense || rankScore > bestOffense.rankScore) {
@@ -1513,18 +1515,25 @@
               angle: cand.angle,
               speed: cand.speed,
               shotType: cand.shotType,
+              shotDist,
               realChance,
               rankScore,
-              isClear: cand.shotType === 'direct' && realChance >= 0.85,
               isDefense: false,
               actionType: 'score'
             };
           }
         }
 
-        // Se encontrou uma tacada de alta probabilidade real de encaçapar (ou bola final com boa chance), executa!
-        const minChanceToAttack = myBalls.length === 1 ? 0.42 : (topOpp && topOpp.danger > 0.72 ? 0.56 : 0.42);
-        if (bestOffense && bestOffense.realChance >= minChanceToAttack) {
+        // Tomada de decisão humana: prioriza defender quando há ameaça e só ataca com chance realmente alta
+        const oppThreatening = !!(topOpp && topOpp.danger >= 0.45);
+        const canAttackNow = bestOffense && (
+          myBalls.length === 1
+            ? bestOffense.realChance >= 0.70
+            : oppThreatening
+              ? (bestOffense.realChance >= 0.85 && (bestOffense.shotType === 'direct' ? bestOffense.shotDist <= 420 : bestOffense.shotDist <= 340))
+              : (bestOffense.realChance >= 0.72 && (bestOffense.shotType === 'direct' || bestOffense.realChance >= 0.85))
+        );
+        if (canAttackNow) {
           return finalizeAIShot(bestOffense);
         }
 
@@ -1534,7 +1543,7 @@
         // ============================================================
         const rawDefenseCandidates = [];
 
-        const evaluateDefenseSim = (ball, angle, speed, mode) => {
+        const evaluateDefenseSim = (ball, angle, speed, mode, shotDist = 260, shotType = 'direct') => {
           const clampedSpeed = Math.min(MAX_SHOT_SPEED * 0.92, Math.max(240, speed));
           const sim = simulateAIShot(ball.id, angle, clampedSpeed, aiColor, 3, 145);
           if (!sim) return;
@@ -1619,6 +1628,8 @@
               angle,
               speed: clampedSpeed,
               mode,
+              shotDist,
+              shotType,
               score,
               sim
             });
@@ -1649,7 +1660,7 @@
               const hitSpeeds = [Math.max(600, hitDist * 1.55 + 220), Math.min(MAX_SHOT_SPEED * 0.9, hitDist * 2.1 + 320)];
               for (const off of cutOffsets) {
                 for (const spd of hitSpeeds) {
-                  evaluateDefenseSim(mb, baseAngle + off, spd, 'defense');
+                  evaluateDefenseSim(mb, baseAngle + off, spd, 'defense', hitDist, 'direct');
                 }
               }
             }
@@ -1659,7 +1670,7 @@
             for (const bx of bankTargetXs) {
               const bAngle = Math.atan2(ob.y - mb.y, bx - mb.x);
               const bDist = Math.hypot(bx - mb.x, ob.y - mb.y);
-              evaluateDefenseSim(mb, bAngle, Math.min(MAX_SHOT_SPEED * 0.9, Math.max(760, bDist * 1.5 + 200)), 'defense');
+              evaluateDefenseSim(mb, bAngle, Math.min(MAX_SHOT_SPEED * 0.9, Math.max(760, bDist * 1.5 + 200)), 'defense', bDist, 'bank');
             }
           }
         }
@@ -1698,8 +1709,8 @@
               const blockAngle = Math.atan2(by - mb.y, bx - mb.x);
               // Velocidade exata para parar no ponto de bloqueio sob arrasto exponencial
               const stopSpeed = dToBlock * FRICTION_PER_SECOND + 16;
-              evaluateDefenseSim(mb, blockAngle, stopSpeed, 'block');
-              evaluateDefenseSim(mb, blockAngle, stopSpeed * 1.12, 'block');
+              evaluateDefenseSim(mb, blockAngle, stopSpeed, 'block', dToBlock, 'direct');
+              evaluateDefenseSim(mb, blockAngle, stopSpeed * 1.12, 'block', dToBlock, 'direct');
             }
           }
         }
@@ -1720,7 +1731,7 @@
         let bestDefense = null;
         for (const cand of topDefenseToVerify) {
           let safeAll = true;
-          for (const da of [0, -0.012, 0.012]) {
+          for (const da of [0, -0.025, 0.025]) {
             const sim = simulateAIShot(cand.ball.id, cand.angle + da, cand.speed, aiColor, SUBSTEPS, 200);
             if (!sim || sim.scoredOpp > 0 || sim.foulOwnPocket > 0 || sim.maxOppAdvance > 12) {
               safeAll = false;
@@ -1732,7 +1743,8 @@
             ball: cand.ball,
             angle: cand.angle,
             speed: cand.speed,
-            isClear: true,
+            shotDist: cand.shotDist,
+            shotType: cand.shotType,
             realChance: 0.8,
             isDefense: true,
             actionType: cand.mode === 'block' ? 'block' : 'defense'
@@ -1771,8 +1783,9 @@
                 ball: mb,
                 angle: baseAngle + off,
                 speed: spd,
+                shotDist: distP,
+                shotType: 'direct',
                 posScore,
-                isClear: false,
                 realChance: 0.3,
                 isDefense: false,
                 actionType: 'position'
@@ -1792,7 +1805,8 @@
           ball: fallbackBall,
           angle: fallbackAngle,
           speed: 550,
-          isClear: false,
+          shotDist: Math.hypot(targetPocket.x - fallbackBall.x, targetPocket.y - fallbackBall.y),
+          shotType: 'direct',
           realChance: 0.2,
           isDefense: false,
           actionType: 'position'
@@ -1800,23 +1814,21 @@
       }
 
       function finalizeAIShot(chosen) {
-        // Imprecisão mínima quando a jogada é clara e confirmada pela simulação
-        let angleSpread = 0.014;
-        let speedSpread = 0.025;
-        if (chosen.isClear || (chosen.realChance >= 0.85 && !chosen.isDefense)) {
-          angleSpread = 0.004;
-          speedSpread = 0.01;
-        } else if (chosen.realChance >= 0.5 || chosen.isDefense) {
-          angleSpread = 0.008;
-          speedSpread = 0.016;
-        }
+        // Pontaria humana: erro proporcional à distância e maior em tabelas/rebotes
+        const dist = typeof chosen.shotDist === 'number' ? chosen.shotDist : 300;
+        const distFactor = Math.max(0, Math.min(1, (dist - 120) / 520));
+        const isIndirect = chosen.shotType === 'bank' || chosen.shotType === 'bumper' || chosen.shotType === 'combo';
 
-        const jitter = (Math.random() - 0.5) * angleSpread;
+        // Ângulo: ±0.020 rad em tacadas curtas até ±0.068 rad em tiros longos (+0.015 em tabela/pino, máx ±0.075 rad)
+        const maxAngleErr = Math.min(0.075, 0.020 + distFactor * 0.048 + (isIndirect ? 0.015 : 0));
+        const jitter = (Math.random() * 2 - 1) * maxAngleErr;
+
+        // Força: variação humana entre 0.92 e 1.08 (±5% em curtas até ±8% em longas/tabelas)
+        const maxSpeedErr = Math.min(0.08, 0.05 + distFactor * 0.03 + (isIndirect ? 0.006 : 0));
+        const speedFactor = 1 + (Math.random() * 2 - 1) * maxSpeedErr;
+
         const finalAngle = chosen.angle + jitter;
-        const finalSpeed = Math.min(
-          MAX_SHOT_SPEED * 0.95,
-          chosen.speed * (1 - speedSpread * 0.5 + Math.random() * speedSpread)
-        );
+        const finalSpeed = Math.min(MAX_SHOT_SPEED * 0.95, chosen.speed * speedFactor);
         const nx = Math.cos(finalAngle);
         const ny = Math.sin(finalAngle);
 
