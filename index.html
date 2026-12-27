@@ -199,7 +199,7 @@
     <div class="bg-slate-900 border border-white/15 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
         <h3 class="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
-          <span>🎱</span> Regras do Bumper Pool
+          <span>🎱</span> Regras do Bilhar Gol
         </h3>
         <button id="btn-close-rules" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 font-bold transition">✕</button>
       </div>
@@ -207,12 +207,12 @@
       <div class="space-y-3 text-xs sm:text-sm text-gray-300 leading-relaxed">
         <p><strong class="text-white">⏱️ Saída Simultânea (5... 4... 3... 2... 1... JÁ!):</strong></p>
         <ul class="list-disc pl-5 space-y-1">
-          <li>As 5 bolas <span class="text-red-400 font-semibold">Vermelhas</span> começam alinhadas lado a lado na parte <strong>inferior</strong> (à frente da caçapa Vermelha), com a bola marcada no centro.</li>
-          <li>As 5 bolas <span class="text-amber-400 font-semibold">Amarelas</span> começam alinhadas lado a lado na parte <strong>superior</strong> (à frente da caçapa Amarela), com a bola marcada no centro.</li>
+          <li>As 5 bolas <span class="text-red-400 font-semibold">Vermelhas</span> começam alinhadas lado a lado na parte <strong>inferior</strong> (à frente da caçapa Vermelha).</li>
+          <li>As 5 bolas <span class="text-amber-400 font-semibold">Amarelas</span> começam alinhadas lado a lado na parte <strong>superior</strong> (à frente da caçapa Amarela).</li>
           <li><strong>Ambos os tacos ficam visíveis ao mesmo tempo!</strong></li>
-          <li id="rules-2p-item"><strong>2 Jogadores (Local):</strong> O <span class="text-red-400 font-semibold">Vermelho</span> controla mira e força com o <strong>Mouse</strong> (clique e puxe na parte inferior). O <span class="text-amber-400 font-semibold">Amarelo</span> controla ao mesmo tempo pelas <strong>Setas do Teclado</strong>: <kbd class="px-1 py-0.5 rounded bg-white/10 text-[11px]">←/→</kbd> para ângulo e <kbd class="px-1 py-0.5 rounded bg-white/10 text-[11px]">↑/↓</kbd> para força. Após a saída, o <strong>mouse é revezado</strong> entre os jogadores com a mesa invertida para a visão de quem joga. Em celulares/tablets, ambos podem usar <strong>multi-touch</strong> cada um na sua metade!</li>
+          <li id="rules-2p-item"><strong>2 Jogadores (Computador):</strong> O <span class="text-red-400 font-semibold">Vermelho</span> controla mira e força com o <strong>Mouse</strong> (clique e puxe na parte inferior). O <span class="text-amber-400 font-semibold">Amarelo</span> controla ao mesmo tempo pelas <strong>Setas do Teclado</strong>: <kbd class="px-1 py-0.5 rounded bg-white/10 text-[11px]">←/→</kbd> para ângulo e <kbd class="px-1 py-0.5 rounded bg-white/10 text-[11px]">↑/↓</kbd> para força. Após a saída, o <strong>mouse é revezado</strong> entre os jogadores com a mesa invertida para a visão de quem joga.</li>
           <li id="rules-mobile-item" class="hidden"><strong>1 Jogador (Mobile):</strong> Toque e arraste em qualquer uma das suas bolas <span class="text-red-400 font-semibold">Vermelhas</span> para mirar e definir a força contra o Computador (Amarelo).</li>
-          <li>Pressione <strong>Iniciar Saída</strong> (ou <kbd id="rules-space-key" class="px-1 py-0.5 rounded bg-white/10 text-[11px]">Espaço</kbd>): você ainda pode fazer microajustes até o instante exato do <strong>JÁ!</strong></li>
+          <li id="rules-start-item">Pressione <strong>Iniciar Saída</strong>: você ainda pode fazer microajustes até o instante exato do <strong>JÁ!</strong></li>
           <li><strong>Desempate da Saída:</strong> Se ambos errarem a caçapa, começa o próximo turno quem tiver deixado a bola mais próxima da <strong>caçapa adversária</strong>!</li>
         </ul>
 
@@ -305,7 +305,7 @@
       const modeText = document.getElementById('mode-text');
       const rules2pItem = document.getElementById('rules-2p-item');
       const rulesMobileItem = document.getElementById('rules-mobile-item');
-      const rulesSpaceKey = document.getElementById('rules-space-key');
+      const rulesStartItem = document.getElementById('rules-start-item');
       const btnSound = document.getElementById('btn-sound');
       const soundIcon = document.getElementById('sound-icon');
       const soundText = document.getElementById('sound-text');
@@ -2593,7 +2593,7 @@
           btnMode.classList.add('hidden');
           rules2pItem.classList.add('hidden');
           rulesMobileItem.classList.remove('hidden');
-          rulesSpaceKey.parentElement.innerHTML = 'Toque em <strong>Iniciar Saída</strong>: você ainda pode fazer microajustes até o instante exato do <strong>JÁ!</strong>';
+          rulesStartItem.innerHTML = 'Toque em <strong>Iniciar Saída</strong>: você ainda pode fazer microajustes até o instante exato do <strong>JÁ!</strong>';
         }
         buildFeltPattern();
         resizeCanvas();
