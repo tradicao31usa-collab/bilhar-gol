@@ -1501,11 +1501,12 @@
           if (anyDisaster || !nominalSuccess || maxOppAdvance > 35) continue;
 
           const shotDist = Math.hypot(targetPocket.x - cand.ball.x, targetPocket.y - cand.ball.y);
+          const isClearDirect = cand.shotType === 'direct' && isPathClear(cand.ball.x, cand.ball.y, targetPocket.x, targetPocket.y, cand.ball, null, 2.5);
           const realChance = cleanSuccess / verifyPerturbations.length;
           const rankScore =
             realChance * 100 +
             (totalOwnScored / verifyPerturbations.length) * 12 +
-            (cand.shotType === 'direct' ? 10 : cand.shotType === 'bank' ? 4 : 1) -
+            (isClearDirect ? 14 : cand.shotType === 'direct' ? 10 : cand.shotType === 'bank' ? 4 : 1) -
             (shotDist / 110) -
             maxOppAdvance * 0.2;
 
@@ -1516,6 +1517,7 @@
               speed: cand.speed,
               shotType: cand.shotType,
               shotDist,
+              isClearDirect,
               realChance,
               rankScore,
               isDefense: false,
@@ -1524,14 +1526,24 @@
           }
         }
 
-        // Tomada de decisão humana: prioriza defender quando há ameaça e só ataca com chance realmente alta
-        const oppThreatening = !!(topOpp && topOpp.danger >= 0.45);
+        // Tomada de decisão equilibrada:
+        // - Prioriza atacar sempre que houver caminho livre em distância curta/média ou chance >= 0.45
+        // - Só prefere defender antes de atacar se não houver boa chance de gol OU se o vermelho estiver em perigo imediato
+        const oppImmediateDanger = !!(topOpp && topOpp.clear && topOpp.dist <= 290);
+        const goodAttackChance = bestOffense && (
+          bestOffense.realChance >= 0.45 ||
+          (bestOffense.isClearDirect && bestOffense.shotDist <= 460 && bestOffense.realChance >= 0.28)
+        );
+        const strongAttackChance = bestOffense && (
+          bestOffense.realChance >= 0.70 ||
+          (bestOffense.isClearDirect && bestOffense.shotDist <= 300 && bestOffense.realChance >= 0.55)
+        );
         const canAttackNow = bestOffense && (
           myBalls.length === 1
-            ? bestOffense.realChance >= 0.70
-            : oppThreatening
-              ? (bestOffense.realChance >= 0.85 && (bestOffense.shotType === 'direct' ? bestOffense.shotDist <= 420 : bestOffense.shotDist <= 340))
-              : (bestOffense.realChance >= 0.72 && (bestOffense.shotType === 'direct' || bestOffense.realChance >= 0.85))
+            ? goodAttackChance
+            : oppImmediateDanger
+              ? strongAttackChance
+              : goodAttackChance
         );
         if (canAttackNow) {
           return finalizeAIShot(bestOffense);
