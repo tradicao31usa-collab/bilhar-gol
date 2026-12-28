@@ -559,6 +559,7 @@
       // 'lag_aim' | 'countdown' | 'lag_moving'
       // 'idle' | 'aiming' | 'moving' | 'ai_thinking' | 'gameover'
       let gamePhase = 'lag_aim';
+      let gameOver = false;
       let balls = [];
       let bumpers = [];
       let particles = [];
@@ -765,6 +766,7 @@
       function resetGame() {
         clearTimers();
         hideSuicideNotice();
+        gameOver = false;
         createBumpers();
         createBalls();
         particles = [];
@@ -778,13 +780,18 @@
       // ============================================================
       // INTERFACE E HUD
       // ============================================================
+      function getActiveBallCounts() {
+        const redCount = balls.filter(b => b.color === 'red' && !b.inPocket).length;
+        const yellowCount = balls.filter(b => b.color === 'yellow' && !b.inPocket).length;
+        return { redCount, yellowCount };
+      }
+
       function setEventLog(msg) {
         eventLogEl.textContent = msg;
       }
 
       function updateHUD() {
-        const redLeft = balls.filter(b => b.color === 'red' && !b.inPocket).length;
-        const yellowLeft = balls.filter(b => b.color === 'yellow' && !b.inPocket).length;
+        const { redCount: redLeft, yellowCount: yellowLeft } = getActiveBallCounts();
 
         countRedEl.textContent = redLeft;
         countYellowEl.textContent = yellowLeft;
@@ -834,6 +841,7 @@
       // CONTROLE DE MIRA SIMULTÂNEO (MOUSE + TECLADO + MULTI-TOUCH)
       // ============================================================
       function activeHumanColor() {
+        if (gameOver || gamePhase === 'gameover') return null;
         if (gamePhase === 'idle') {
           if (vsAI && currentPlayer === 'yellow') return null;
           return currentPlayer;
@@ -1956,15 +1964,31 @@
       }
 
       function scheduleAI() {
-        if (gamePhase === 'gameover') return;
+        if (aiTimer) {
+          clearTimeout(aiTimer);
+          aiTimer = null;
+        }
+        const { redCount, yellowCount } = getActiveBallCounts();
+        if (gameOver || gamePhase === 'gameover' || yellowCount === 0 || redCount === 0) {
+          checkVictory();
+          return;
+        }
         gamePhase = 'ai_thinking';
         setEventLog('Computador (Amarelo) está avaliando a mesa...');
         updateHUD();
 
         aiTimer = setTimeout(() => {
-          if (gamePhase !== 'ai_thinking') return;
+          aiTimer = null;
+          const counts = getActiveBallCounts();
+          if (gameOver || gamePhase !== 'ai_thinking' || counts.yellowCount === 0 || counts.redCount === 0) {
+            if (counts.yellowCount === 0 || counts.redCount === 0) checkVictory();
+            return;
+          }
           const shot = computeAIShot('yellow');
-          if (!shot) return;
+          if (!shot) {
+            checkVictory();
+            return;
+          }
           shot.ball.vx = shot.vx;
           shot.ball.vy = shot.vy;
           playCueSound(shot.power01);
@@ -2178,10 +2202,8 @@
           if (t.life <= 0) floatingTexts.splice(i, 1);
         }
 
-        let anySinking = false;
         for (const b of balls) {
           if (b.sinking) {
-            anySinking = true;
             b.sinking.progress += dt * 3.8;
             b.x += (b.sinking.pocketX - b.x) * 0.25;
             b.y += (b.sinking.pocketY - b.y) * 0.25;
@@ -2196,6 +2218,9 @@
                 respawnBall(b);
               }
               updateHUD();
+              if (gamePhase !== 'moving' && gamePhase !== 'lag_moving') {
+                checkVictory();
+              }
             }
           }
         }
@@ -2315,9 +2340,13 @@
           }
         }
 
-        let anyMoving = anySinking;
+        let anyMoving = false;
         for (const b of balls) {
-          if (b.inPocket || b.sinking || b.pendingCenterRespawn) continue;
+          if (b.inPocket || b.pendingCenterRespawn) continue;
+          if (b.sinking) {
+            anyMoving = true;
+            continue;
+          }
           const spd = Math.hypot(b.vx, b.vy);
           if (spd < MIN_SPEED_STOP) {
             b.vx = 0;
@@ -2338,7 +2367,8 @@
 
       function finishSimultaneousBreak() {
         const penaltyResult = applySuicidePenalties();
-        if (checkWinner(penaltyResult)) return;
+        updateHUD();
+        if (checkVictory(penaltyResult)) return;
 
         const redValidScore = turnEvents.scoredRed && !turnEvents.suicideRed;
         const yellowValidScore = turnEvents.scoredYellow && !turnEvents.suicideYellow;
@@ -2354,6 +2384,7 @@
 
         // Se apenas Vermelho encaçapou
         if (redValidScore) {
+          if (checkVictory(penaltyResult)) return;
           currentPlayer = 'red';
           gamePhase = 'idle';
           if (!penaltyResult.hadSuicide) {
@@ -2366,6 +2397,7 @@
 
         // Se apenas Amarelo encaçapou
         if (yellowValidScore) {
+          if (checkVictory(penaltyResult)) return;
           currentPlayer = 'yellow';
           gamePhase = 'idle';
           if (!penaltyResult.hadSuicide) {
@@ -2391,6 +2423,8 @@
         const redBestDist = minDistToPocket('red', POCKET_TOP);
         const yellowBestDist = minDistToPocket('yellow', POCKET_BOTTOM);
 
+        if (checkVictory(penaltyResult)) return;
+
         if (redBestDist <= yellowBestDist) {
           currentPlayer = 'red';
           gamePhase = 'idle';
@@ -2411,15 +2445,19 @@
         }
       }
 
-      function checkWinner(penaltyResult = null) {
-        if (gamePhase === 'gameover') return true;
-        const redLeft = balls.filter(b => b.color === 'red' && !b.inPocket).length;
-        const yellowLeft = balls.filter(b => b.color === 'yellow' && !b.inPocket).length;
+      function checkVictory(penaltyResult = null) {
+        if (gameOver || gamePhase === 'gameover') return true;
+        const { redCount, yellowCount } = getActiveBallCounts();
 
-        if (yellowLeft === 0 || redLeft === 0) {
-          clearTimers();
+        if (redCount === 0 || yellowCount === 0) {
+          gameOver = true;
           gamePhase = 'gameover';
-          const winner = redLeft === 0 ? 'red' : 'yellow';
+          clearTimers();
+          selectedBall = null;
+          aimVector = { x: 0, y: 0, dist: 0 };
+          activeTouches.clear();
+
+          const winner = redCount === 0 ? 'red' : 'yellow';
           const wonByPenalty = !!(penaltyResult && (winner === 'red' ? penaltyResult.removedRed > 0 : penaltyResult.removedYellow > 0));
           if (winner === 'red') {
             winnerBadge.style.background = 'linear-gradient(135deg, #f87171, #991b1b)';
@@ -2452,7 +2490,8 @@
 
       function finishTurn() {
         const penaltyResult = applySuicidePenalties();
-        if (checkWinner(penaltyResult)) return;
+        updateHUD();
+        if (checkVictory(penaltyResult)) return;
 
         if (turnEvents.scoredOwn && !turnEvents.foulOwnPocket) {
           gamePhase = 'idle';
@@ -2462,6 +2501,7 @@
             scheduleAI();
           }
         } else {
+          if (checkVictory(penaltyResult)) return;
           currentPlayer = currentPlayer === 'red' ? 'yellow' : 'red';
           gamePhase = 'idle';
           const nextName = currentPlayer === 'red' ? 'Vermelho' : (vsAI ? 'Amarelo (IA)' : 'Amarelo');
