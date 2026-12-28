@@ -142,8 +142,13 @@
     </div>
   </header>
 
+  <!-- Aviso discreto de suicídio (linha única reservada entre o painel e a mesa) -->
+  <div class="w-full max-w-2xl h-5 sm:h-6 flex items-center justify-center shrink-0 z-10 pointer-events-none px-1">
+    <div id="suicide-notice" aria-live="polite" class="opacity-0 transition-opacity duration-300 ease-out max-w-full truncate px-2.5 py-0.5 rounded-full bg-rose-950/75 border border-rose-400/35 text-rose-200 text-[10px] sm:text-xs font-semibold leading-tight tracking-tight"></div>
+  </div>
+
   <!-- Área Principal da Mesa -->
-  <main class="relative flex-1 w-full flex items-center justify-center min-h-0 my-1.5 sm:my-2">
+  <main class="relative flex-1 w-full flex items-center justify-center min-h-0 mt-0.5 mb-1.5 sm:mb-2">
     <div id="table-container" class="relative h-full w-full flex items-center justify-center">
       <div id="canvas-wrapper" class="relative rounded-[22px] wood-frame overflow-hidden flex items-center justify-center">
         <canvas id="gameCanvas"></canvas>
@@ -302,6 +307,7 @@
       const eventLogEl = document.getElementById('event-log');
 
       const toastBanner = document.getElementById('toast-banner');
+      const suicideNotice = document.getElementById('suicide-notice');
       const lagConfirmBar = document.getElementById('lag-confirm-bar');
       const lagControlsHint = document.getElementById('lag-controls-hint');
       const btnStartSimultaneous = document.getElementById('btn-start-simultaneous');
@@ -590,6 +596,7 @@
       let aiTimer = null;
       let countdownTimers = [];
       let toastTimer = null;
+      let suicideNoticeTimer = null;
       let aiTargetAim = { angle: Math.PI / 2, power: 0.72 };
 
       let scale = 1;
@@ -696,6 +703,27 @@
         }, duration);
       }
 
+      function hideSuicideNotice() {
+        if (suicideNoticeTimer) {
+          clearTimeout(suicideNoticeTimer);
+          suicideNoticeTimer = null;
+        }
+        suicideNotice.classList.remove('opacity-100');
+        suicideNotice.classList.add('opacity-0');
+      }
+
+      function showSuicideNotice(msg, duration = 2200) {
+        if (suicideNoticeTimer) clearTimeout(suicideNoticeTimer);
+        suicideNotice.textContent = msg;
+        suicideNotice.classList.remove('opacity-0');
+        suicideNotice.classList.add('opacity-100');
+        suicideNoticeTimer = setTimeout(() => {
+          suicideNotice.classList.remove('opacity-100');
+          suicideNotice.classList.add('opacity-0');
+          suicideNoticeTimer = null;
+        }, duration);
+      }
+
       function startSimultaneousPhase(message) {
         selectedBall = null;
         aimVector = { x: 0, y: 0, dist: 0 };
@@ -736,6 +764,7 @@
 
       function resetGame() {
         clearTimers();
+        hideSuicideNotice();
         createBumpers();
         createBalls();
         particles = [];
@@ -2070,17 +2099,17 @@
         const totalRemoved = removedYellow + removedRed;
         const totalSuicides = redSuicides + yellowSuicides;
 
-        let toastMsg = '';
+        let noticeMsg = '';
         if (redSuicides > 0 && yellowSuicides > 0) {
-          toastMsg = 'Suicídio duplo! Bolas voltaram ao centro e ambos perderam bolas próximas da própria caçapa';
+          noticeMsg = 'Suicídio duplo! Bolas ao centro e ambos perderam a mais próxima da caçapa.';
         } else if (totalSuicides === 1) {
-          toastMsg = 'Bola voltou ao centro! Adversário perdeu a bola mais próxima da própria caçapa';
+          noticeMsg = 'Suicídio! Bola ao centro e adversário perdeu a mais próxima da caçapa.';
         } else {
-          toastMsg = `${totalSuicides} bolas voltaram ao centro! Adversário perdeu as ${totalRemoved} mais próximas da própria caçapa`;
+          noticeMsg = `Suicídio (${totalSuicides})! Bolas ao centro e adversário perdeu as ${totalRemoved} mais próximas.`;
         }
 
-        showToast(toastMsg, 3800);
-        setEventLog(toastMsg);
+        showSuicideNotice(noticeMsg, 2200);
+        setEventLog(noticeMsg);
         updateHUD();
 
         turnEvents.suicideBalls = [];
