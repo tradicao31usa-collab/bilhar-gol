@@ -73,6 +73,15 @@
       animation: popScale 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
+    .winner-pop {
+      animation: winnerIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes winnerIn {
+      0% { transform: scale(0.86) translateY(10px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
     @keyframes popScale {
       0% { transform: scale(0.45); opacity: 0; }
       35% { transform: scale(1.18); opacity: 1; }
@@ -140,7 +149,7 @@
         <canvas id="gameCanvas"></canvas>
 
         <!-- Toast / Aviso Rápido Elegante dentro da Mesa -->
-        <div id="toast-banner" class="hidden pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-slate-950/85 border border-emerald-400/50 text-emerald-200 text-xs font-bold shadow-xl backdrop-blur-md whitespace-nowrap">
+        <div id="toast-banner" class="hidden pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-2xl bg-slate-950/90 border border-emerald-400/50 text-emerald-200 text-xs font-bold shadow-xl backdrop-blur-md max-w-[92%] text-center leading-snug">
         </div>
 
         <!-- Botão de Iniciar Saída Simultânea + Dica de Controles -->
@@ -160,13 +169,15 @@
         </div>
 
         <!-- Banner de Fim de Jogo -->
-        <div id="winner-overlay" class="hidden absolute inset-0 bg-black/72 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-40">
-          <div id="winner-badge" class="w-16 h-16 rounded-full mb-4 shadow-2xl ring-4 ring-white/30 flex items-center justify-center text-3xl">🏆</div>
-          <h2 id="winner-title" class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mb-1">Vermelho Venceu!</h2>
-          <p id="winner-subtitle" class="text-sm text-gray-300 mb-6 max-w-xs">Todas as 5 bolas foram encaçapadas na caçapa adversária.</p>
-          <button id="btn-play-again" class="px-6 py-3 rounded-xl font-bold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg transition transform hover:-translate-y-0.5 active:scale-95">
-            Jogar Novamente
-          </button>
+        <div id="winner-overlay" class="hidden absolute inset-0 bg-black/78 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 text-center z-40">
+          <div id="winner-card" class="winner-pop w-full max-w-xs sm:max-w-sm rounded-3xl bg-slate-900/92 border border-white/15 px-5 py-6 sm:px-7 sm:py-7 shadow-2xl flex flex-col items-center">
+            <div id="winner-badge" class="w-16 h-16 sm:w-20 sm:h-20 rounded-full mb-4 shadow-2xl ring-4 ring-white/30 flex items-center justify-center text-3xl sm:text-4xl">🏆</div>
+            <h2 id="winner-title" class="text-2xl sm:text-3xl font-black text-white tracking-tight mb-1.5">Triunfo do Vermelho</h2>
+            <p id="winner-subtitle" class="text-xs sm:text-sm text-gray-300 mb-6 max-w-xs leading-relaxed">Todas as 5 bolas foram encaçapadas na caçapa adversária.</p>
+            <button id="btn-play-again" class="w-full sm:w-auto px-6 py-3 rounded-xl font-bold text-sm bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg transition transform hover:-translate-y-0.5 active:scale-95">
+              Jogar Novamente
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -224,6 +235,8 @@
         </ul>
 
         <p><strong class="text-white">⚡ Pinos Emborrachados:</strong> Os 12 pinos (2 guardando cada caçapa e 8 formando o diamante/cruz central) rebatem as bolas com anel de borracha elástica.</p>
+
+        <p><strong class="text-white">⚠️ Penalidade (Própria Caçapa):</strong> Se encaçapar uma bola da sua própria cor na caçapa que você defende, ela retorna ao <strong>centro da mesa</strong> e o adversário tem automaticamente retirada do jogo a bola dele <strong>mais próxima da própria caçapa</strong> (uma para cada bola suicidada).</p>
       </div>
 
       <button id="btn-ok-rules" class="mt-5 w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
@@ -297,6 +310,7 @@
       const countdownText = document.getElementById('countdown-text');
 
       const winnerOverlay = document.getElementById('winner-overlay');
+      const winnerCard = document.getElementById('winner-card');
       const winnerBadge = document.getElementById('winner-badge');
       const winnerTitle = document.getElementById('winner-title');
       const winnerSubtitle = document.getElementById('winner-subtitle');
@@ -460,6 +474,52 @@
         }
       }
 
+      function playVictorySound() {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+
+        // Fanfarra alegre: arpejo ascendente vibrante + acorde final triunfante
+        const arpeggio = [
+          { freq: 523.25, t: 0.0, dur: 0.18, vol: 0.18 },   // C5
+          { freq: 659.25, t: 0.09, dur: 0.18, vol: 0.18 },  // E5
+          { freq: 783.99, t: 0.18, dur: 0.2, vol: 0.2 },    // G5
+          { freq: 1046.5, t: 0.27, dur: 0.28, vol: 0.22 }   // C6
+        ];
+
+        arpeggio.forEach(note => {
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(note.freq, now + note.t);
+          gain.gain.setValueAtTime(0.001, now + note.t);
+          gain.gain.linearRampToValueAtTime(note.vol, now + note.t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + note.t + note.dur);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now + note.t);
+          osc.stop(now + note.t + note.dur + 0.02);
+        });
+
+        // Acorde final de comemoração (C maior brilhante)
+        const chordStart = now + 0.36;
+        const chordNotes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+        chordNotes.forEach((freq, idx) => {
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = idx >= 3 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, chordStart);
+          const peak = idx >= 3 ? 0.11 : 0.13;
+          gain.gain.setValueAtTime(0.001, chordStart);
+          gain.gain.linearRampToValueAtTime(peak, chordStart + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.001, chordStart + 0.78);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(chordStart);
+          osc.stop(chordStart + 0.82);
+        });
+      }
+
       // ============================================================
       // TEXTURA DE FELTRO PROCEDURAL
       // ============================================================
@@ -510,12 +570,19 @@
       // Controle multi-touch simultâneo (pointerId -> { player, ball, dist })
       const activeTouches = new Map();
 
-      let turnEvents = {
-        scoredOwn: false,
-        scoredRed: false,
-        scoredYellow: false,
-        foulOwnPocket: false
-      };
+      function createEmptyTurnEvents() {
+        return {
+          scoredOwn: false,
+          scoredRed: false,
+          scoredYellow: false,
+          foulOwnPocket: false,
+          suicideBalls: [],
+          suicideRed: false,
+          suicideYellow: false
+        };
+      }
+
+      let turnEvents = createEmptyTurnEvents();
 
       // Controle de mira / estilingue (usado também nos turnos normais)
       let selectedBall = null;
@@ -584,7 +651,8 @@
             r: BALL_RADIUS,
             isLead: i === 0,
             inPocket: false,
-            sinking: null
+            sinking: null,
+            pendingCenterRespawn: false
           });
         }
 
@@ -604,7 +672,8 @@
             r: BALL_RADIUS,
             isLead: i === 0,
             inPocket: false,
-            sinking: null
+            sinking: null,
+            pendingCenterRespawn: false
           });
         }
       }
@@ -671,7 +740,7 @@
         createBalls();
         particles = [];
         floatingTexts = [];
-        turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+        turnEvents = createEmptyTurnEvents();
         winnerOverlay.classList.add('hidden');
         startSimultaneousPhase('Saída Simultânea! Vermelho: mire sua bola inicial');
         showToast('Saída Simultânea • Prepare sua mira!', 2200);
@@ -863,7 +932,7 @@
           selectedBall.vx = nx * speed;
           selectedBall.vy = ny * speed;
           playCueSound(power01);
-          turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+          turnEvents = createEmptyTurnEvents();
           gamePhase = 'moving';
         }
 
@@ -972,7 +1041,7 @@
       }
 
       function fireSimultaneousShots() {
-        turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+        turnEvents = createEmptyTurnEvents();
         activeTouches.clear();
 
         const r = simultaneousAim.red;
@@ -1870,7 +1939,7 @@
           shot.ball.vx = shot.vx;
           shot.ball.vy = shot.vy;
           playCueSound(shot.power01);
-          turnEvents = { scoredOwn: false, scoredRed: false, scoredYellow: false, foulOwnPocket: false };
+          turnEvents = createEmptyTurnEvents();
           const logMsg =
             shot.actionType === 'block'
               ? 'IA posicionou uma bola para bloquear seu ataque!'
@@ -1887,52 +1956,150 @@
       // ============================================================
       // MOTOR FÍSICO COM SUB-STEPS
       // ============================================================
-      function respawnBall(ball) {
-        let tx = ball.homeX;
-        let ty = ball.homeY;
+      function findFreePositionNear(targetX, targetY, ball) {
+        const margin = 2.5;
+        const minX = PLAY_X + ball.r + 4;
+        const maxX = PLAY_X + PLAY_W - ball.r - 4;
+        const minY = PLAY_Y + ball.r + 4;
+        const maxY = PLAY_Y + PLAY_H - ball.r - 4;
+
         const isClear = (x, y) => {
-          for (const other of balls) {
-            if (other === ball || other.inPocket || other.sinking) continue;
-            if (Math.hypot(other.x - x, other.y - y) < ball.r + other.r + 4) return false;
+          if (x < minX || x > maxX || y < minY || y > maxY) return false;
+          for (const pocket of [POCKET_TOP, POCKET_BOTTOM]) {
+            if (Math.hypot(pocket.x - x, pocket.y - y) < POCKET_RADIUS + ball.r + 6) return false;
           }
           for (const bmp of bumpers) {
-            if (Math.hypot(bmp.x - x, bmp.y - y) < ball.r + bmp.r + 4) return false;
+            if (Math.hypot(bmp.x - x, bmp.y - y) < ball.r + bmp.r + margin) return false;
+          }
+          for (const other of balls) {
+            if (other === ball || other.inPocket || other.sinking || other.pendingCenterRespawn) continue;
+            if (Math.hypot(other.x - x, other.y - y) < ball.r + other.r + margin) return false;
           }
           return true;
         };
 
-        if (!isClear(tx, ty)) {
-          outer: for (let radius = 20; radius <= 140; radius += 18) {
-            for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
-              const cx = Math.max(PLAY_X + ball.r + 4, Math.min(PLAY_X + PLAY_W - ball.r - 4, ball.homeX + Math.cos(a) * radius));
-              const cy = Math.max(PLAY_Y + ball.r + 4, Math.min(PLAY_Y + PLAY_H - ball.r - 4, ball.homeY + Math.sin(a) * radius));
-              if (isClear(cx, cy)) {
-                tx = cx;
-                ty = cy;
-                break outer;
-              }
+        if (isClear(targetX, targetY)) {
+          return { x: targetX, y: targetY };
+        }
+
+        for (let radius = 4; radius <= 240; radius += 4) {
+          const steps = Math.max(12, Math.round((2 * Math.PI * radius) / 8));
+          for (let i = 0; i < steps; i++) {
+            const angle = (i / steps) * Math.PI * 2;
+            const cx = targetX + Math.cos(angle) * radius;
+            const cy = targetY + Math.sin(angle) * radius;
+            if (isClear(cx, cy)) {
+              return { x: cx, y: cy };
             }
           }
         }
 
-        ball.x = tx;
-        ball.y = ty;
+        return {
+          x: Math.max(minX, Math.min(maxX, targetX)),
+          y: Math.max(minY, Math.min(maxY, targetY))
+        };
+      }
+
+      function respawnBall(ball) {
+        const pos = findFreePositionNear(ball.homeX, ball.homeY, ball);
+        ball.x = pos.x;
+        ball.y = pos.y;
         ball.vx = 0;
         ball.vy = 0;
         ball.inPocket = false;
         ball.sinking = null;
-        spawnParticles(tx, ty, ball.color === 'red' ? '#f87171' : '#fbbf24', 12);
+        ball.pendingCenterRespawn = false;
+        spawnParticles(pos.x, pos.y, ball.color === 'red' ? '#f87171' : '#fbbf24', 12);
+      }
+
+      function respawnBallAtCenter(ball) {
+        const pos = findFreePositionNear(CENTER_X, CENTER_Y, ball);
+        ball.x = pos.x;
+        ball.y = pos.y;
+        ball.vx = 0;
+        ball.vy = 0;
+        ball.inPocket = false;
+        ball.sinking = null;
+        ball.pendingCenterRespawn = false;
+        spawnParticles(pos.x, pos.y, ball.color === 'red' ? '#f87171' : '#fbbf24', 14);
+        spawnFloatingText(pos.x, pos.y - 16, 'AO CENTRO!', '#fb7185');
+      }
+
+      function applySuicidePenalties() {
+        if (!turnEvents.suicideBalls || turnEvents.suicideBalls.length === 0) {
+          return { hadSuicide: false, removedCount: 0, removedRed: 0, removedYellow: 0 };
+        }
+
+        let redSuicides = 0;
+        let yellowSuicides = 0;
+
+        // 1) Retorna todas as bolas suicidadas agrupadas ao redor do centro da mesa
+        for (const sb of turnEvents.suicideBalls) {
+          if (sb.color === 'red') redSuicides++;
+          else if (sb.color === 'yellow') yellowSuicides++;
+          respawnBallAtCenter(sb);
+        }
+
+        // 2) Para cada bola suicidada, remove a bola do adversário mais próxima da própria caçapa dele
+        const removeClosestOpponentBalls = (oppColor, count) => {
+          if (count <= 0) return 0;
+          const oppDefendedPocket = oppColor === 'red' ? POCKET_BOTTOM : POCKET_TOP;
+          const candidates = balls
+            .filter(b => b.color === oppColor && !b.inPocket && !b.sinking && !b.pendingCenterRespawn)
+            .sort((a, b) => {
+              const da = Math.hypot(a.x - oppDefendedPocket.x, a.y - oppDefendedPocket.y);
+              const db = Math.hypot(b.x - oppDefendedPocket.x, b.y - oppDefendedPocket.y);
+              return da - db;
+            });
+
+          const toRemove = candidates.slice(0, count);
+          for (const rb of toRemove) {
+            rb.inPocket = true;
+            rb.vx = 0;
+            rb.vy = 0;
+            rb.sinking = null;
+            rb.pendingCenterRespawn = false;
+            spawnParticles(rb.x, rb.y, oppColor === 'red' ? '#f87171' : '#fbbf24', 18);
+            spawnFloatingText(rb.x, rb.y - 14, 'REMOVIDA!', oppColor === 'red' ? '#fca5a5' : '#fde047');
+          }
+          return toRemove.length;
+        };
+
+        const removedYellow = removeClosestOpponentBalls('yellow', redSuicides);
+        const removedRed = removeClosestOpponentBalls('red', yellowSuicides);
+        const totalRemoved = removedYellow + removedRed;
+        const totalSuicides = redSuicides + yellowSuicides;
+
+        let toastMsg = '';
+        if (redSuicides > 0 && yellowSuicides > 0) {
+          toastMsg = 'Suicídio duplo! Bolas voltaram ao centro e ambos perderam bolas próximas da própria caçapa';
+        } else if (totalSuicides === 1) {
+          toastMsg = 'Bola voltou ao centro! Adversário perdeu a bola mais próxima da própria caçapa';
+        } else {
+          toastMsg = `${totalSuicides} bolas voltaram ao centro! Adversário perdeu as ${totalRemoved} mais próximas da própria caçapa`;
+        }
+
+        showToast(toastMsg, 3800);
+        setEventLog(toastMsg);
+        updateHUD();
+
+        turnEvents.suicideBalls = [];
+        return { hadSuicide: true, removedCount: totalRemoved, removedRed, removedYellow };
       }
 
       function handlePocketEntry(ball, pocket) {
         ball.vx = 0;
         ball.vy = 0;
         const isOwnGoalPocket = (ball.color !== pocket.owner); // Encaçapar na caçapa ADVERSÁRIA!
+        const isSuicide = !isOwnGoalPocket && (
+          gamePhase === 'lag_moving' || ball.color === currentPlayer
+        );
         ball.sinking = {
           pocketX: pocket.x,
           pocketY: pocket.y,
           progress: 0,
           isGood: isOwnGoalPocket,
+          isSuicide,
           pocketOwner: pocket.owner
         };
 
@@ -1946,13 +2113,18 @@
             turnEvents.scoredOwn = true;
             setEventLog(`Bola ${ball.color === 'red' ? 'Vermelha' : 'Amarela'} encaçapada!`);
           }
+        } else if (isSuicide) {
+          playPocketSound(false);
+          spawnFloatingText(pocket.x, pocket.y - 16, 'SUICÍDIO!', '#fb7185');
+          turnEvents.foulOwnPocket = true;
+          turnEvents.suicideBalls.push(ball);
+          if (ball.color === 'red') turnEvents.suicideRed = true;
+          if (ball.color === 'yellow') turnEvents.suicideYellow = true;
+          setEventLog('Própria caçapa! Bola voltará ao centro com penalidade.');
         } else {
           playPocketSound(false);
           spawnFloatingText(pocket.x, pocket.y - 16, 'CONTRA!', '#fb7185');
-          if (ball.color === currentPlayer) {
-            turnEvents.foulOwnPocket = true;
-          }
-          setEventLog('Própria caçapa! Bola voltou ao início.');
+          setEventLog('Bola adversária na própria caçapa voltou ao início.');
         }
       }
 
@@ -1988,6 +2160,9 @@
               if (b.sinking.isGood) {
                 b.inPocket = true;
                 b.sinking = null;
+              } else if (b.sinking.isSuicide) {
+                b.pendingCenterRespawn = true;
+                b.sinking = null;
               } else {
                 respawnBall(b);
               }
@@ -2003,7 +2178,7 @@
 
         for (let s = 0; s < SUBSTEPS; s++) {
           for (const b of balls) {
-            if (b.inPocket || b.sinking) continue;
+            if (b.inPocket || b.sinking || b.pendingCenterRespawn) continue;
             b.x += b.vx * subDt;
             b.y += b.vy * subDt;
             b.vx *= dragFactor;
@@ -2043,7 +2218,7 @@
           }
 
           for (const b of balls) {
-            if (b.inPocket || b.sinking) continue;
+            if (b.inPocket || b.sinking || b.pendingCenterRespawn) continue;
             for (const bmp of bumpers) {
               const dx = b.x - bmp.x;
               const dy = b.y - bmp.y;
@@ -2076,10 +2251,10 @@
 
           for (let i = 0; i < balls.length; i++) {
             const a = balls[i];
-            if (a.inPocket || a.sinking) continue;
+            if (a.inPocket || a.sinking || a.pendingCenterRespawn) continue;
             for (let j = i + 1; j < balls.length; j++) {
               const b = balls[j];
-              if (b.inPocket || b.sinking) continue;
+              if (b.inPocket || b.sinking || b.pendingCenterRespawn) continue;
 
               const dx = b.x - a.x;
               const dy = b.y - a.y;
@@ -2113,7 +2288,7 @@
 
         let anyMoving = anySinking;
         for (const b of balls) {
-          if (b.inPocket || b.sinking) continue;
+          if (b.inPocket || b.sinking || b.pendingCenterRespawn) continue;
           const spd = Math.hypot(b.vx, b.vy);
           if (spd < MIN_SPEED_STOP) {
             b.vx = 0;
@@ -2133,30 +2308,40 @@
       }
 
       function finishSimultaneousBreak() {
-        if (checkWinner()) return;
+        const penaltyResult = applySuicidePenalties();
+        if (checkWinner(penaltyResult)) return;
+
+        const redValidScore = turnEvents.scoredRed && !turnEvents.suicideRed;
+        const yellowValidScore = turnEvents.scoredYellow && !turnEvents.suicideYellow;
 
         // Se ambos encaçaparam na saída simultânea, repete a saída simultânea
-        if (turnEvents.scoredRed && turnEvents.scoredYellow) {
-          showToast('Ambos encaçaparam! Nova saída simultânea!', 2800);
+        if (redValidScore && yellowValidScore) {
+          if (!penaltyResult.hadSuicide) {
+            showToast('Ambos encaçaparam! Nova saída simultânea!', 2800);
+          }
           startSimultaneousPhase('Ambos pontuaram! Repetindo a Saída Simultânea');
           return;
         }
 
         // Se apenas Vermelho encaçapou
-        if (turnEvents.scoredRed) {
+        if (redValidScore) {
           currentPlayer = 'red';
           gamePhase = 'idle';
-          showToast('Vermelho encaçapou na saída e continua!', 2600);
+          if (!penaltyResult.hadSuicide) {
+            showToast('Vermelho encaçapou na saída e continua!', 2600);
+          }
           setEventLog('Vermelho pontuou na saída e joga novamente');
           updateHUD();
           return;
         }
 
         // Se apenas Amarelo encaçapou
-        if (turnEvents.scoredYellow) {
+        if (yellowValidScore) {
           currentPlayer = 'yellow';
           gamePhase = 'idle';
-          showToast('Amarelo encaçapou na saída e continua!', 2600);
+          if (!penaltyResult.hadSuicide) {
+            showToast('Amarelo encaçapou na saída e continua!', 2600);
+          }
           setEventLog(vsAI ? 'Amarelo (IA) pontuou na saída!' : 'Amarelo pontuou na saída e joga novamente');
           updateHUD();
           if (vsAI) scheduleAI();
@@ -2180,35 +2365,55 @@
         if (redBestDist <= yellowBestDist) {
           currentPlayer = 'red';
           gamePhase = 'idle';
-          showToast('Desempate: Vermelho ficou mais perto e começa!', 2800);
+          if (!penaltyResult.hadSuicide) {
+            showToast('Desempate: Vermelho ficou mais perto e começa!', 2800);
+          }
           setEventLog('Vermelho mais perto da caçapa adversária — sua vez!');
           updateHUD();
         } else {
           currentPlayer = 'yellow';
           gamePhase = 'idle';
-          showToast('Desempate: Amarelo ficou mais perto e começa!', 2800);
+          if (!penaltyResult.hadSuicide) {
+            showToast('Desempate: Amarelo ficou mais perto e começa!', 2800);
+          }
           setEventLog(vsAI ? 'Amarelo (IA) mais perto da caçapa — vez da IA!' : 'Amarelo mais perto da caçapa — sua vez!');
           updateHUD();
           if (vsAI) scheduleAI();
         }
       }
 
-      function checkWinner() {
+      function checkWinner(penaltyResult = null) {
+        if (gamePhase === 'gameover') return true;
         const redLeft = balls.filter(b => b.color === 'red' && !b.inPocket).length;
         const yellowLeft = balls.filter(b => b.color === 'yellow' && !b.inPocket).length;
 
         if (yellowLeft === 0 || redLeft === 0) {
+          clearTimers();
           gamePhase = 'gameover';
           const winner = redLeft === 0 ? 'red' : 'yellow';
+          const wonByPenalty = !!(penaltyResult && (winner === 'red' ? penaltyResult.removedRed > 0 : penaltyResult.removedYellow > 0));
           if (winner === 'red') {
             winnerBadge.style.background = 'linear-gradient(135deg, #f87171, #991b1b)';
-            winnerTitle.textContent = 'Vermelho Venceu!';
-            winnerSubtitle.textContent = 'Todas as 5 bolas vermelhas foram encaçapadas na caçapa amarela!';
+            winnerCard.style.borderColor = 'rgba(248, 113, 113, 0.55)';
+            winnerCard.style.boxShadow = '0 24px 60px rgba(0,0,0,0.75), 0 0 36px rgba(239, 68, 68, 0.35)';
+            winnerTitle.textContent = 'Triunfo do Vermelho';
+            winnerSubtitle.textContent = wonByPenalty
+              ? 'Penalidade do Amarelo removeu a última bola vermelha da mesa!'
+              : 'Todas as 5 bolas vermelhas foram encaçapadas na caçapa amarela!';
+            setEventLog('Triunfo do Vermelho!');
           } else {
             winnerBadge.style.background = 'linear-gradient(135deg, #fde047, #d97706)';
-            winnerTitle.textContent = vsAI ? 'Computador Venceu!' : 'Amarelo Venceu!';
-            winnerSubtitle.textContent = 'Todas as 5 bolas amarelas foram encaçapadas na caçapa vermelha!';
+            winnerCard.style.borderColor = 'rgba(251, 191, 36, 0.55)';
+            winnerCard.style.boxShadow = '0 24px 60px rgba(0,0,0,0.75), 0 0 36px rgba(245, 158, 11, 0.35)';
+            winnerTitle.textContent = 'Triunfo do Amarelo';
+            winnerSubtitle.textContent = wonByPenalty
+              ? 'Penalidade do Vermelho removeu a última bola amarela da mesa!'
+              : 'Todas as 5 bolas amarelas foram encaçapadas na caçapa vermelha!';
+            setEventLog('Triunfo do Amarelo!');
           }
+          playVictorySound();
+          spawnParticles(CENTER_X, CENTER_Y - 60, winner === 'red' ? '#f87171' : '#facc15', 26);
+          spawnParticles(CENTER_X, CENTER_Y + 60, '#34d399', 18);
           winnerOverlay.classList.remove('hidden');
           updateHUD();
           return true;
@@ -2217,7 +2422,8 @@
       }
 
       function finishTurn() {
-        if (checkWinner()) return;
+        const penaltyResult = applySuicidePenalties();
+        if (checkWinner(penaltyResult)) return;
 
         if (turnEvents.scoredOwn && !turnEvents.foulOwnPocket) {
           gamePhase = 'idle';
@@ -2229,7 +2435,8 @@
         } else {
           currentPlayer = currentPlayer === 'red' ? 'yellow' : 'red';
           gamePhase = 'idle';
-          setEventLog(`Turno do ${currentPlayer === 'red' ? 'Vermelho' : (vsAI ? 'Amarelo (IA)' : 'Amarelo')}`);
+          const nextName = currentPlayer === 'red' ? 'Vermelho' : (vsAI ? 'Amarelo (IA)' : 'Amarelo');
+          setEventLog(penaltyResult.hadSuicide ? `Suicídio! Turno do ${nextName}` : `Turno do ${nextName}`);
           updateHUD();
           if (vsAI && currentPlayer === 'yellow') {
             scheduleAI();
@@ -2368,7 +2575,7 @@
       }
 
       function drawBall(b) {
-        if (b.inPocket) return;
+        if (b.inPocket || b.pendingCenterRespawn) return;
         const shrink = b.sinking ? Math.max(0.15, 1 - b.sinking.progress * 0.85) : 1;
         const r = b.r * shrink;
 
