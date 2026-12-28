@@ -142,9 +142,9 @@
     </div>
   </header>
 
-  <!-- Aviso discreto de suicídio (linha única reservada entre o painel e a mesa) -->
+  <!-- Aviso discreto de eventos (linha única reservada entre o painel e a mesa) -->
   <div class="w-full max-w-2xl h-5 sm:h-6 flex items-center justify-center shrink-0 z-10 pointer-events-none px-1">
-    <div id="suicide-notice" aria-live="polite" class="opacity-0 transition-opacity duration-300 ease-out max-w-full truncate px-2.5 py-0.5 rounded-full bg-rose-950/75 border border-rose-400/35 text-rose-200 text-[10px] sm:text-xs font-semibold leading-tight tracking-tight"></div>
+    <div id="top-notice" aria-live="polite" class="opacity-0 transition-opacity duration-300 ease-out max-w-full truncate px-2.5 py-0.5 rounded-full bg-rose-950/75 border border-rose-400/35 text-rose-200 text-[10px] sm:text-xs font-semibold leading-tight tracking-tight"></div>
   </div>
 
   <!-- Área Principal da Mesa -->
@@ -241,7 +241,7 @@
 
         <p><strong class="text-white">⚡ Pinos Emborrachados:</strong> Os 12 pinos (2 guardando cada caçapa e 8 formando o diamante/cruz central) rebatem as bolas com anel de borracha elástica.</p>
 
-        <p><strong class="text-white">⚠️ Penalidade (Própria Caçapa):</strong> Se encaçapar uma bola da sua própria cor na caçapa que você defende, ela retorna ao <strong>centro da mesa</strong> e o adversário tem automaticamente retirada do jogo a bola dele <strong>mais próxima da própria caçapa</strong> (uma para cada bola suicidada).</p>
+        <p><strong class="text-white">⚠️ Gol Contra (Própria Caçapa):</strong> Se encaçapar uma bola da sua própria cor na caçapa que você defende, ela retorna ao <strong>centro da mesa</strong> e o adversário tem automaticamente retirada do jogo a bola dele <strong>mais próxima da própria caçapa</strong> (uma para cada gol contra).</p>
       </div>
 
       <button id="btn-ok-rules" class="mt-5 w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
@@ -307,7 +307,7 @@
       const eventLogEl = document.getElementById('event-log');
 
       const toastBanner = document.getElementById('toast-banner');
-      const suicideNotice = document.getElementById('suicide-notice');
+      const topNotice = document.getElementById('top-notice');
       const lagConfirmBar = document.getElementById('lag-confirm-bar');
       const lagControlsHint = document.getElementById('lag-controls-hint');
       const btnStartSimultaneous = document.getElementById('btn-start-simultaneous');
@@ -597,7 +597,7 @@
       let aiTimer = null;
       let countdownTimers = [];
       let toastTimer = null;
-      let suicideNoticeTimer = null;
+      let topNoticeTimer = null;
       let aiTargetAim = { angle: Math.PI / 2, power: 0.72 };
 
       let scale = 1;
@@ -704,24 +704,26 @@
         }, duration);
       }
 
-      function hideSuicideNotice() {
-        if (suicideNoticeTimer) {
-          clearTimeout(suicideNoticeTimer);
-          suicideNoticeTimer = null;
+      function hideTopNotice() {
+        if (topNoticeTimer) {
+          clearTimeout(topNoticeTimer);
+          topNoticeTimer = null;
         }
-        suicideNotice.classList.remove('opacity-100');
-        suicideNotice.classList.add('opacity-0');
+        topNotice.classList.remove('opacity-100');
+        topNotice.classList.add('opacity-0');
       }
 
-      function showSuicideNotice(msg, duration = 2200) {
-        if (suicideNoticeTimer) clearTimeout(suicideNoticeTimer);
-        suicideNotice.textContent = msg;
-        suicideNotice.classList.remove('opacity-0');
-        suicideNotice.classList.add('opacity-100');
-        suicideNoticeTimer = setTimeout(() => {
-          suicideNotice.classList.remove('opacity-100');
-          suicideNotice.classList.add('opacity-0');
-          suicideNoticeTimer = null;
+      function showTopNotice(msg, duration = 2200, variant = 'penalty') {
+        if (topNoticeTimer) clearTimeout(topNoticeTimer);
+        const palette = variant === 'info'
+          ? 'bg-emerald-950/75 border-emerald-400/35 text-emerald-200'
+          : 'bg-rose-950/75 border-rose-400/35 text-rose-200';
+        topNotice.className = `opacity-100 transition-opacity duration-300 ease-out max-w-full truncate px-2.5 py-0.5 rounded-full border text-[10px] sm:text-xs font-semibold leading-tight tracking-tight ${palette}`;
+        topNotice.textContent = msg;
+        topNoticeTimer = setTimeout(() => {
+          topNotice.classList.remove('opacity-100');
+          topNotice.classList.add('opacity-0');
+          topNoticeTimer = null;
         }, duration);
       }
 
@@ -765,7 +767,7 @@
 
       function resetGame() {
         clearTimers();
-        hideSuicideNotice();
+        hideTopNotice();
         gameOver = false;
         createBumpers();
         createBalls();
@@ -2125,14 +2127,14 @@
 
         let noticeMsg = '';
         if (redSuicides > 0 && yellowSuicides > 0) {
-          noticeMsg = 'Suicídio duplo! Bolas ao centro e ambos perderam a mais próxima da caçapa.';
+          noticeMsg = 'Gol Contra duplo! Bolas ao centro e ambos perderam a mais próxima da caçapa.';
         } else if (totalSuicides === 1) {
-          noticeMsg = 'Suicídio! Bola ao centro e adversário perdeu a mais próxima da caçapa.';
+          noticeMsg = 'Gol Contra! Bola ao centro e adversário perdeu a mais próxima da caçapa.';
         } else {
-          noticeMsg = `Suicídio (${totalSuicides})! Bolas ao centro e adversário perdeu as ${totalRemoved} mais próximas.`;
+          noticeMsg = `Gol Contra (${totalSuicides})! Bolas ao centro e adversário perdeu as ${totalRemoved} mais próximas.`;
         }
 
-        showSuicideNotice(noticeMsg, 2200);
+        showTopNotice(noticeMsg, 2200, 'penalty');
         setEventLog(noticeMsg);
         updateHUD();
 
@@ -2168,12 +2170,12 @@
           }
         } else if (isSuicide) {
           playPocketSound(false);
-          spawnFloatingText(pocket.x, pocket.y - 16, 'SUICÍDIO!', '#fb7185');
+          spawnFloatingText(pocket.x, pocket.y - 16, 'GOL CONTRA!', '#fb7185');
           turnEvents.foulOwnPocket = true;
           turnEvents.suicideBalls.push(ball);
           if (ball.color === 'red') turnEvents.suicideRed = true;
           if (ball.color === 'yellow') turnEvents.suicideYellow = true;
-          setEventLog('Própria caçapa! Bola voltará ao centro com penalidade.');
+          setEventLog('Gol Contra! Bola voltará ao centro com penalidade.');
         } else {
           playPocketSound(false);
           spawnFloatingText(pocket.x, pocket.y - 16, 'CONTRA!', '#fb7185');
@@ -2376,7 +2378,7 @@
         // Se ambos encaçaparam na saída simultânea, repete a saída simultânea
         if (redValidScore && yellowValidScore) {
           if (!penaltyResult.hadSuicide) {
-            showToast('Ambos encaçaparam! Nova saída simultânea!', 2800);
+            showTopNotice('Ambos encaçaparam! Nova saída simultânea.', 2400, 'info');
           }
           startSimultaneousPhase('Ambos pontuaram! Repetindo a Saída Simultânea');
           return;
@@ -2388,7 +2390,7 @@
           currentPlayer = 'red';
           gamePhase = 'idle';
           if (!penaltyResult.hadSuicide) {
-            showToast('Vermelho encaçapou na saída e continua!', 2600);
+            showTopNotice('Vermelho encaçapou na saída e continua.', 2400, 'info');
           }
           setEventLog('Vermelho pontuou na saída e joga novamente');
           updateHUD();
@@ -2401,7 +2403,7 @@
           currentPlayer = 'yellow';
           gamePhase = 'idle';
           if (!penaltyResult.hadSuicide) {
-            showToast('Amarelo encaçapou na saída e continua!', 2600);
+            showTopNotice('Amarelo encaçapou na saída e continua.', 2400, 'info');
           }
           setEventLog(vsAI ? 'Amarelo (IA) pontuou na saída!' : 'Amarelo pontuou na saída e joga novamente');
           updateHUD();
@@ -2429,7 +2431,7 @@
           currentPlayer = 'red';
           gamePhase = 'idle';
           if (!penaltyResult.hadSuicide) {
-            showToast('Desempate: Vermelho ficou mais perto e começa!', 2800);
+            showTopNotice('Vermelho continua (mais perto da caçapa).', 2400, 'info');
           }
           setEventLog('Vermelho mais perto da caçapa adversária — sua vez!');
           updateHUD();
@@ -2437,7 +2439,7 @@
           currentPlayer = 'yellow';
           gamePhase = 'idle';
           if (!penaltyResult.hadSuicide) {
-            showToast('Desempate: Amarelo ficou mais perto e começa!', 2800);
+            showTopNotice('Amarelo continua (mais perto da caçapa).', 2400, 'info');
           }
           setEventLog(vsAI ? 'Amarelo (IA) mais perto da caçapa — vez da IA!' : 'Amarelo mais perto da caçapa — sua vez!');
           updateHUD();
@@ -2505,7 +2507,7 @@
           currentPlayer = currentPlayer === 'red' ? 'yellow' : 'red';
           gamePhase = 'idle';
           const nextName = currentPlayer === 'red' ? 'Vermelho' : (vsAI ? 'Amarelo (IA)' : 'Amarelo');
-          setEventLog(penaltyResult.hadSuicide ? `Suicídio! Turno do ${nextName}` : `Turno do ${nextName}`);
+          setEventLog(penaltyResult.hadSuicide ? `Gol Contra! Turno do ${nextName}` : `Turno do ${nextName}`);
           updateHUD();
           if (vsAI && currentPlayer === 'yellow') {
             scheduleAI();
